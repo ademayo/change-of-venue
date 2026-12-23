@@ -1,0 +1,8 @@
+.godot/
+**/bin/
+**/obj/
+*.old
+*.user
+.swarm/
+
+.env

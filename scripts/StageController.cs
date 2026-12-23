@@ -1,0 +1,1869 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+/// <summary>
+/// Local showcase flow: pick Performer or Viewer, configure a lineup and venue,
+/// then run the performers on a stage whose animation clock follows a roughly
+/// auto-detected tempo from the "Music" audio bus.
+/// </summary>
+public partial class StageController : Node3D
+{
+    private enum Screen { Modes, Setup, Stage, Viewer, EditLook }
+
+    private readonly CharacterCustomizer _host;
+    private readonly Camera3D _cam;
+    private readonly FontFile _sans = GD.Load<FontFile>("res://assets/fonts/InterTight.ttf");
+    private readonly FontFile _type = GD.Load<FontFile>("res://assets/fonts/SpecialElite-Regular.ttf");
+
+    private readonly Color _ink = new("#071416");
+    private readonly Color _black = new("#000000");
+    private readonly Color _bone = new("#e8dfc8");
+    private readonly Color _amber = new("#e0a23c");
+    private readonly Color _teal = new("#2e6f6c");
+    private readonly Color _dusk = new("#8a9a96");
+    private readonly Color _hairline = new("#223b3c");
+
+    private static readonly string[] InstrumentNames = { "SINGER", "ELECTRIC", "ACOUSTIC", "BASS", "DRUMS", "KEYS", "DJ" };
+    private static readonly int[] DefaultInstruments = { 0, 1, 4, 2, 3, 5 };
+    private static readonly string[] VenueTypes = { "DIVE BAR", "CLUB", "THEATER", "ARENA", "FESTIVAL" };
+    private static readonly string[] VenueFiles = { "DiveBar", "Club", "Theater", "Arena", "Festival" };
+    private const float VenueRefHalfW = 2.5f;
+    private static readonly string[] VenueDefaultNames = { "The Rusty Tap", "The Blue Room", "The Orpheum", "Central Arena", "Sunset Fields" };
+    private static readonly Color[] VenueBg =
+    {
+        new("#100c09"), new("#0a0d15"), new("#130c15"), new("#09111a"), new("#0f0b1b"),
+    };
+    private static readonly Color[] VenueFloor =
+    {
+        new("#2e1c11"), new("#171b25"), new("#2d1522"), new("#141d2a"), new("#211633"),
+    };
+    private static readonly Color[] VenueAccent =
+    {
+        new("#e0a23c"), new("#34a6a0"), new("#d0567a"), new("#63a0ee"), new("#b06bf0"),
+    };
+    private static readonly float[] VenueRadius = { 1.9f, 2.4f, 3.0f, 3.7f, 4.5f };
+    // Per-venue physical scale: min half stage width, deck radius, backdrop depth shift, camera framing.
+    private static readonly float[] VenueHalfW = { 2.35f, 2.85f, 3.55f, 4.75f, 6.3f };
+    private static readonly float[] VenueDeckRadius = { 2.25f, 2.95f, 3.6f, 4.5f, 4.9f };
+    private static readonly float[] VenueZOffset = { 0.2f, 0.05f, -0.2f, -0.65f, 0f };
+    private static readonly float[] VenueCamHalfH = { 1.28f, 1.38f, 1.52f, 1.7f, 2.05f };
+    private static readonly float[] VenueCamTargetY = { 0.98f, 1.02f, 1.08f, 1.42f, 1.5f };
+    private static readonly float[] VenueCamHeight = { 0.36f, 0.4f, 0.42f, 0.46f, 0.52f };
+
+    private CanvasLayer _layer = null!;
+    private Control _root = null!;
+    private Control _modesPanel = null!;
+    private Control _setupPanel = null!;
+    private Control _stageHud = null!;
+    private Control _editorHud = null!;
+    private Button _changeModeBtn = null!;
+    private Label _venueTitle = null!, _stageSub = null!, _beatLabel = null!;
+    private Label _bandOverlayTitle = null!, _bandOverlaySub = null!, _previewBadgeLabel = null!;
+    private Label _instrumentLabel = null!, _bodyStyleLabel = null!, _editorBadge = null!;
+    private LineEdit _venueEdit = null!;
+    private Button _editLookBtn = null!;
+    private Button[] _countBtns = Array.Empty<Button>();
+    private Button[] _instrumentBtns = Array.Empty<Button>();
+    private VBoxContainer _bodyStyleSection = null!, _guitarStyleHost = null!, _bassStyleHost = null!;
+    private Button[] _guitarStyleBtns = Array.Empty<Button>(), _bassStyleBtns = Array.Empty<Button>();
+    private Button[] _venueBtns = Array.Empty<Button>();
+    private readonly Panel[] _cards = new Panel[6];
+    private readonly Label[] _cardSlot = new Label[6];
+    private readonly Label[] _cardName = new Label[6];
+    private readonly Label[] _cardInst = new Label[6];
+    private readonly ColorRect[] _cardBar = new ColorRect[6];
+
+    private readonly CharacterAppearance[] _looks = new CharacterAppearance[6];
+    private readonly string[] _names = new string[6];
+    private readonly bool[] _lookEdited = new bool[6];
+    private bool _looksInit;
+    private int _editIndex = -1;
+    private MeshInstance3D? _selectionRing;
+    private string _previewVenueName = "";
+
+    private int _count = 3;
+    private readonly int[] _instruments = (int[])DefaultInstruments.Clone();
+    private readonly int[] _instrumentStyles = new int[6];
+    private readonly int[] _mics = { 1, 0, 0, 0, 0, 0 };
+    private readonly int[] _instrumentColours = new int[6];
+    private int _selectedPerformer;
+    private int _venue = 1;
+    private float _bpm = TempoEstimator.DefaultBpm;
+    private string _venueName = VenueDefaultNames[1];
+
+    private readonly TempoEstimator _tempo = new();
+    private AudioEffectCapture? _capture;
+    private ulong _lastAudioMs;
+
+    private Node3D? _stageRoot;
+    private readonly List<StagePerformer> _actors = new();
+    private Screen _screen;
+    private float _beatTime;
+    private Vector2 _lastViewSize;
+
+    public StageController(CharacterCustomizer host)
+    {
+        _host = host;
+        _cam = host.ViewCamera;
+    }
+
+    public float CurrentBpm => _bpm;
+    public float TempoConfidence => _tempo.Confidence;
+
+    public override void _Ready()
+    {
+        EnsureAudioBus();
+        BuildUi();
+        ShowModes();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_screen == Screen.EditLook && _editIndex >= 0)
+        {
+            var current = Mathf.Clamp(_host.EditedInstrument, 0, InstrumentNames.Length - 1);
+            _editorBadge.Text = $"EDITING P{_editIndex + 1}  ·  {InstrumentNames[current]}";
+            return;
+        }
+        if (_screen == Screen.Setup)
+        {
+            var pdt = (float)delta;
+            foreach (StagePerformer actor in _actors) actor.Update(pdt);
+            if (GetViewport().GetVisibleRect().Size != _lastViewSize) FrameStage();
+            return;
+        }
+        if (_screen != Screen.Stage) return;
+        var dt = (float)delta;
+        PollAudio();
+        foreach (StagePerformer actor in _actors) actor.Update(dt);
+        _beatTime += dt * _bpm / 60f;
+        var bar = (int)(_beatTime / 4f) + 1;
+        var beat = (int)_beatTime % 4 + 1;
+        _beatLabel.Text = $"AUTO ~{Mathf.RoundToInt(_bpm)} BPM   ·   BAR {bar}   ·   BEAT {beat}";
+        if (GetViewport().GetVisibleRect().Size != _lastViewSize) FrameStage();
+    }
+
+    // ---- navigation -------------------------------------------------------
+
+    private void CloseEditorIfOpen()
+    {
+        if (_screen == Screen.EditLook)
+        {
+            _host.EndPerformerEdit();
+            _editIndex = -1;
+        }
+        if (_editorHud is not null) _editorHud.Visible = false;
+    }
+
+    public void ShowModes()
+    {
+        CloseEditorIfOpen();
+        LeaveStage();
+        _host.ResetBackdrop();
+        _host.SetPlatformMode(false);
+        _host.SetViewerPresentation(false);
+        _host.SetWardrobeOnly(false);
+        _host.ShowCustomizer(true);
+        _screen = Screen.Modes;
+        _modesPanel.Visible = true;
+        _setupPanel.Visible = false;
+        _stageHud.Visible = false;
+        _changeModeBtn.Visible = false;
+        _editorHud.Visible = false;
+    }
+
+    public void ShowViewer()
+    {
+        CloseEditorIfOpen();
+        LeaveStage();
+        _host.ResetBackdrop();
+        _host.SetPlatformMode(false);
+        _host.SetViewerPresentation(true);
+        _host.SetWardrobeOnly(true);
+        _host.ShowCustomizer(true);
+        _screen = Screen.Viewer;
+        _modesPanel.Visible = false;
+        _setupPanel.Visible = false;
+        _stageHud.Visible = false;
+        _changeModeBtn.Visible = true;
+        _editorHud.Visible = false;
+    }
+
+    public void ShowSetup()
+    {
+        CloseEditorIfOpen();
+        LeaveStage();
+        _host.ResetBackdrop();
+        _host.SetPlatformMode(false);
+        _host.SetViewerPresentation(false);
+        EnsureLooks(true);
+        _screen = Screen.Setup;
+        _modesPanel.Visible = false;
+        _stageHud.Visible = false;
+        _changeModeBtn.Visible = false;
+        _editorHud.Visible = false;
+        _setupPanel.Visible = true;
+        RefreshSetup();
+        BuildStageScene(false);
+    }
+
+    public void SetPerformerCount(int count)
+    {
+        _count = Mathf.Clamp(count, 1, 6);
+        _selectedPerformer = Mathf.Clamp(_selectedPerformer, 0, _count - 1);
+        RefreshSetup();
+        if (_screen == Screen.Setup) BuildStageScene(false);
+    }
+
+    public void SelectPerformer(int index)
+    {
+        _selectedPerformer = Mathf.Clamp(index, 0, _count - 1);
+        RefreshSetup();
+        UpdateSelectionRing();
+    }
+
+    public void SelectPerformerInstrument(int instrument)
+    {
+        _instruments[_selectedPerformer] = Mathf.Clamp(instrument, 0, InstrumentNames.Length - 1);
+        if (_instruments[_selectedPerformer] == 0 && _mics[_selectedPerformer] == 0) _mics[_selectedPerformer] = 1;
+        _instrumentStyles[_selectedPerformer] = InstrumentCatalog.Clamp(_instruments[_selectedPerformer], _instrumentStyles[_selectedPerformer]);
+        RefreshSetup();
+        if (_screen == Screen.Setup) BuildStageScene(false);
+    }
+
+    public void SelectPerformerInstrumentStyle(int style)
+    {
+        _instrumentStyles[_selectedPerformer] = InstrumentCatalog.Clamp(_instruments[_selectedPerformer], style);
+        RefreshSetup();
+        if (_screen == Screen.Setup) BuildStageScene(false);
+    }
+
+    public void SelectVenue(int venue)
+    {
+        var old = _venue;
+        _venue = Mathf.Clamp(venue, 0, VenueTypes.Length - 1);
+        var current = _venueEdit.Text.Trim();
+        var custom = current.Length > 0 && Array.IndexOf(VenueDefaultNames, current) < 0 && current != VenueDefaultNames[old];
+        if (!custom) _venueEdit.Text = VenueDefaultNames[_venue];
+        RefreshSetup();
+        if (_screen == Screen.Setup) BuildStageScene(false);
+    }
+
+    public void SetVenueName(string name)
+    {
+        _venueEdit.Text = name;
+        _venueName = name.Trim();
+        RefreshSetup();
+        if (_screen == Screen.Setup) BuildStageScene(false);
+    }
+
+    private void OnVenueNameCommitted()
+    {
+        _venueName = _venueEdit.Text.Trim();
+        if (_venueName.Length == 0) _venueName = VenueDefaultNames[_venue];
+        RefreshSetup();
+        if (_screen == Screen.Setup && _venueName != _previewVenueName) BuildStageScene(false);
+    }
+
+    public void OpenLookEditor()
+    {
+        if (_screen != Screen.Setup) return;
+        EnsureLooks(false);
+        _editIndex = Mathf.Clamp(_selectedPerformer, 0, _count - 1);
+        LeaveStage();
+        _host.ResetBackdrop();
+        _host.SetPlatformMode(false);
+        _host.SetStageLights(false);
+        _host.SetViewerPresentation(false);
+        _host.ShowCustomizer(true);
+        _host.BeginPerformerEdit(_looks[_editIndex], _names[_editIndex], _instruments[_editIndex], _instrumentStyles[_editIndex], _mics[_editIndex], _instrumentColours[_editIndex]);
+        _screen = Screen.EditLook;
+        _modesPanel.Visible = false;
+        _setupPanel.Visible = false;
+        _stageHud.Visible = false;
+        _changeModeBtn.Visible = false;
+        _editorHud.Visible = true;
+        _editorBadge.Text = $"EDITING P{_editIndex + 1}  ·  {InstrumentNames[_instruments[_editIndex]]}";
+    }
+
+    public void ApplyLookEdit()
+    {
+        if (_screen != Screen.EditLook || _editIndex < 0) return;
+        var editedInstrument = _host.EditedInstrument;
+        _looks[_editIndex] = _host.EditedAppearance;
+        _names[_editIndex] = _host.EditedName;
+        _instruments[_editIndex] = editedInstrument;
+        _instrumentStyles[_editIndex] = InstrumentCatalog.Clamp(editedInstrument, _host.EditedInstrumentStyle);
+        _mics[_editIndex] = _host.EditedMic;
+        _instrumentColours[_editIndex] = _host.EditedInstrumentColour;
+        _lookEdited[_editIndex] = true;
+        _host.EndPerformerEdit();
+        _editorHud.Visible = false;
+        _editIndex = -1;
+        ShowSetup();
+    }
+
+    public void CancelLookEdit()
+    {
+        if (_screen != Screen.EditLook) return;
+        _host.EndPerformerEdit();
+        _editorHud.Visible = false;
+        _editIndex = -1;
+        ShowSetup();
+    }
+
+    // ---- UI construction --------------------------------------------------
+
+    private void BuildUi()
+    {
+        _layer = new CanvasLayer { Layer = 10 };
+        AddChild(_layer);
+        _root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _layer.AddChild(_root);
+
+        BuildModesPanel();
+        BuildSetupPanel();
+        BuildStageHud();
+        BuildEditorHud();
+
+        _changeModeBtn = new Button { Text = "CHANGE MODE" };
+        StylePillButton(_changeModeBtn, 12, 12);
+        _changeModeBtn.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        _changeModeBtn.OffsetLeft = -190;
+        _changeModeBtn.OffsetRight = -24;
+        _changeModeBtn.OffsetTop = 22;
+        _changeModeBtn.OffsetBottom = 60;
+        _changeModeBtn.Pressed += ShowModes;
+        _root.AddChild(_changeModeBtn);
+    }
+
+    private void BuildModesPanel()
+    {
+        _modesPanel = new Control { MouseFilter = Control.MouseFilterEnum.Stop };
+        _modesPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _root.AddChild(_modesPanel);
+        _modesPanel.AddChild(FullRect(new ColorRect { Color = _ink, MouseFilter = Control.MouseFilterEnum.Stop }));
+
+        var center = new CenterContainer();
+        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _modesPanel.AddChild(center);
+
+        var col = new VBoxContainer { CustomMinimumSize = new Vector2(760, 0) };
+        col.AddThemeConstantOverride("separation", 10);
+        center.AddChild(col);
+
+        Label kicker = Kicker("CHANGE OF VENUE  //  LIVE");
+        col.AddChild(kicker);
+        Label title = TypeLabel("HOW ARE YOU SHOWING UP TONIGHT?", 30, _bone);
+        col.AddChild(title);
+        Label sub = BodyLabel("Performer books a lineup and a room. Viewer just dresses for the crowd.", 14, _dusk);
+        col.AddChild(sub);
+        col.AddChild(Spacer(18));
+
+        var cards = new HBoxContainer();
+        cards.AddThemeConstantOverride("separation", 22);
+        col.AddChild(cards);
+
+        var performerCol = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        performerCol.AddThemeConstantOverride("separation", 8);
+        cards.AddChild(performerCol);
+        Button performer = MakeBigButton("PERFORMER", true);
+        performer.Pressed += ShowSetup;
+        performerCol.AddChild(performer);
+        performerCol.AddChild(BodyLabel("Book a room for 1–6 players, give each an instrument and a look, then start the show.", 13, _dusk));
+
+        var viewerCol = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        viewerCol.AddThemeConstantOverride("separation", 8);
+        cards.AddChild(viewerCol);
+        Button viewer = MakeBigButton("VIEWER", false);
+        viewer.Pressed += ShowViewer;
+        viewerCol.AddChild(viewer);
+        viewerCol.AddChild(BodyLabel("Pick your name, outfit, hair, colours and accessories.", 13, _dusk));
+
+        col.AddChild(Spacer(26));
+        Label foot = BodyLabel("CHANGE OF VENUE  ·  LOCAL SHOWCASE BUILD  ·  STREAMING, VENUE DISCOVERY & VOICE COME NEXT", 11, _dusk);
+        col.AddChild(foot);
+    }
+
+    private static void Place(Control c, float al, float at, float ar, float ab, float ol, float ot, float or, float ob)
+    {
+        c.AnchorLeft = al; c.AnchorTop = at; c.AnchorRight = ar; c.AnchorBottom = ab;
+        c.OffsetLeft = ol; c.OffsetTop = ot; c.OffsetRight = or; c.OffsetBottom = ob;
+    }
+
+    private static TextureRect MakeScrim(bool top)
+    {
+        var grad = new Gradient
+        {
+            Offsets = new[] { 0f, 1f },
+            Colors = top
+                ? new[] { new Color(0.03f, 0.04f, 0.04f, 0.82f), new Color(0.03f, 0.04f, 0.04f, 0f) }
+                : new[] { new Color(0.03f, 0.04f, 0.04f, 0f), new Color(0.03f, 0.04f, 0.04f, 0.93f) },
+        };
+        var tex = new GradientTexture2D
+        {
+            Gradient = grad,
+            Width = 8,
+            Height = 128,
+            Fill = GradientTexture2D.FillEnum.Linear,
+            FillFrom = new Vector2(0f, 0f),
+            FillTo = new Vector2(0f, 1f),
+        };
+        return new TextureRect
+        {
+            Texture = tex,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+    }
+
+    private PanelContainer MakeBadge(out Label label, Color dotColor)
+    {
+        var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        var sb = new StyleBoxFlat
+        {
+            BgColor = new Color(0.03f, 0.045f, 0.045f, 0.78f),
+            BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.2f),
+            ContentMarginLeft = 12,
+            ContentMarginRight = 14,
+            ContentMarginTop = 6,
+            ContentMarginBottom = 6,
+        };
+        sb.SetBorderWidthAll(1);
+        sb.CornerRadiusTopLeft = 16; sb.CornerRadiusTopRight = 16;
+        sb.CornerRadiusBottomLeft = 16; sb.CornerRadiusBottomRight = 16;
+        panel.AddThemeStyleboxOverride("panel", sb);
+        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", 8);
+        panel.AddChild(row);
+        row.AddChild(new ColorRect
+        {
+            Color = dotColor,
+            CustomMinimumSize = new Vector2(7, 7),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
+        label = BodyLabel("LIVE PREVIEW", 11, _bone);
+        row.AddChild(label);
+        return panel;
+    }
+
+    private VBoxContainer PillGrid(string[] labels, int selected, Action<int> onPick, int columns, out Button[] buttons, int fontSize = 12, int padding = 6, int separation = 6)
+    {
+        var grid = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        grid.AddThemeConstantOverride("separation", separation);
+        var group = new ButtonGroup();
+        buttons = new Button[labels.Length];
+        HBoxContainer? row = null;
+        for (var i = 0; i < labels.Length; i++)
+        {
+            if (i % columns == 0)
+            {
+                row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+                row.AddThemeConstantOverride("separation", separation);
+                grid.AddChild(row);
+            }
+            var idx = i;
+            var b = new Button
+            {
+                Text = labels[i].ToUpperInvariant(),
+                ToggleMode = true,
+                ButtonGroup = group,
+                ButtonPressed = idx == selected,
+                CustomMinimumSize = new Vector2(0, 36),
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                FocusMode = Control.FocusModeEnum.All,
+            };
+            StylePillButton(b, fontSize, padding);
+            b.Pressed += () => onPick(idx);
+            row!.AddChild(b);
+            buttons[i] = b;
+        }
+        return grid;
+    }
+
+    private void BuildSetupPanel()
+    {
+        _setupPanel = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _setupPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _root.AddChild(_setupPanel);
+
+        // left booking rail (kept 440px so venue preview gets the remaining pane)
+        var sidebar = new ColorRect
+        {
+            Color = new Color(_black.R, _black.G, _black.B, 0.97f),
+            MouseFilter = Control.MouseFilterEnum.Stop,
+        };
+        Place(sidebar, 0f, 0f, 0f, 1f, 0f, 0f, 440f, 0f);
+        _setupPanel.AddChild(sidebar);
+        var edge = new ColorRect { Color = _hairline, MouseFilter = Control.MouseFilterEnum.Ignore };
+        Place(edge, 0f, 0f, 0f, 1f, 440f, 0f, 441f, 0f);
+        _setupPanel.AddChild(edge);
+
+        var vbox = new VBoxContainer();
+        vbox.Theme = new Theme { DefaultFont = _sans, DefaultFontSize = 13 };
+        Place(vbox, 0f, 0f, 0f, 1f, 20f, 26f, 420f, -20f);
+        vbox.AddThemeConstantOverride("separation", 5);
+        _setupPanel.AddChild(vbox);
+
+        Label kicker = Kicker("CHANGE OF VENUE  //  BOOK THE ROOM");
+        kicker.AddThemeColorOverride("font_color", new Color("#38c6bc"));
+        vbox.AddChild(kicker);
+        vbox.AddChild(TypeLabel("PERFORMER SETUP", 24, _bone));
+        vbox.AddChild(Spacer(2));
+
+        var scroll = new ScrollContainer
+        {
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            FollowFocus = true,
+        };
+        vbox.AddChild(scroll);
+        VScrollBar bar = scroll.GetVScrollBar();
+        bar.CustomMinimumSize = new Vector2(8, 0);
+        var track = new StyleBoxFlat { BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.04f) };
+        var grabber = new StyleBoxFlat { BgColor = _hairline, CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4 };
+        bar.AddThemeStyleboxOverride("scroll", track);
+        bar.AddThemeStyleboxOverride("grabber", grabber);
+        bar.AddThemeStyleboxOverride("grabber_highlight", grabber);
+        bar.AddThemeStyleboxOverride("grabber_pressed", grabber);
+
+        var body = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        body.AddThemeConstantOverride("separation", 5);
+        scroll.AddChild(body);
+
+        Label sec1 = RowLabel("1  ·  VENUE");
+        sec1.AddThemeColorOverride("font_color", new Color("#38c6bc"));
+        body.AddChild(sec1);
+        _venueBtns = PillButtons(VenueTypes, _venue, SelectVenue, out HBoxContainer venueRow, 11, 4, 5);
+        body.AddChild(rowBox(venueRow));
+
+        _venueEdit = new LineEdit
+        {
+            Text = _venueName,
+            MaxLength = 28,
+            PlaceholderText = VenueDefaultNames[_venue],
+            CustomMinimumSize = new Vector2(0, 40),
+        };
+        StyleField(_venueEdit);
+        _venueEdit.AddThemeFontSizeOverride("font_size", 15);
+        _venueEdit.TextChanged += text =>
+        {
+            _venueName = text;
+            if (_bandOverlayTitle is not null)
+            {
+                var trimmed = _venueName.Trim();
+                _bandOverlayTitle.Text = (trimmed.Length == 0 ? VenueDefaultNames[_venue] : trimmed).ToUpperInvariant();
+                _bandOverlayTitle.Modulate = new Color(1f, 1f, 1f, trimmed.Length == 0 ? 0.55f : 1f);
+            }
+        };
+        _venueEdit.TextSubmitted += _ => OnVenueNameCommitted();
+        _venueEdit.FocusExited += OnVenueNameCommitted;
+        body.AddChild(Labeled("VENUE NAME", _venueEdit));
+        Divider(body);
+
+        Label sec2 = RowLabel("2  ·  LINEUP");
+        sec2.AddThemeColorOverride("font_color", new Color("#38c6bc"));
+        body.AddChild(sec2);
+        _countBtns = PillButtons(new[] { "1", "2", "3", "4", "5", "6" }, _count - 1, i => SetPerformerCount(i + 1), out HBoxContainer countRow, 12, 4, 5);
+        body.AddChild(InlineRow("PLAYERS", rowBox(countRow)));
+        _instrumentLabel = RowLabel("INSTRUMENT · P1");
+        _instrumentLabel.AddThemeColorOverride("font_color", _dusk);
+        body.AddChild(_instrumentLabel);
+        body.AddChild(PillGrid(InstrumentNames, 0, SelectPerformerInstrument, 4, out _instrumentBtns, 11, 6, 6));
+        _instrumentBtns[6].TooltipText = "Turntablist";
+        _bodyStyleSection = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _bodyStyleSection.AddThemeConstantOverride("separation", 5);
+        body.AddChild(_bodyStyleSection);
+        _bodyStyleLabel = RowLabel("BODY STYLE · P1");
+        _bodyStyleLabel.AddThemeColorOverride("font_color", _dusk);
+        _bodyStyleSection.AddChild(_bodyStyleLabel);
+        _guitarStyleHost = PillGrid(InstrumentCatalog.GuitarNames, 0, SelectPerformerInstrumentStyle, 4, out _guitarStyleBtns, 10, 5, 5);
+        _bodyStyleSection.AddChild(_guitarStyleHost);
+        _bassStyleHost = PillGrid(InstrumentCatalog.BassNames, 0, SelectPerformerInstrumentStyle, 4, out _bassStyleBtns, 10, 5, 5);
+        _bodyStyleSection.AddChild(_bassStyleHost);
+        Label hint = BodyLabel("Pick a player card in the lineup strip below, then Edit Look to change their name, face, outfit, hair, skin and accessories.", 11, _dusk);
+        hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        body.AddChild(Spacer(4));
+        body.AddChild(hint);
+
+        // pinned footer actions
+        Button start = new()
+        {
+            Text = "START SHOW",
+            CustomMinimumSize = new Vector2(0, 50),
+            FocusMode = Control.FocusModeEnum.All,
+        };
+        StylePrimaryButton(start);
+        start.AddThemeFontSizeOverride("font_size", 14);
+        start.Pressed += StartShow;
+        vbox.AddChild(start);
+        Button back = new()
+        {
+            Text = "BACK TO MODES",
+            CustomMinimumSize = new Vector2(0, 34),
+            FocusMode = Control.FocusModeEnum.All,
+        };
+        StyleGhostButton(back);
+        back.Pressed += ShowModes;
+        vbox.AddChild(back);
+
+        // preview scrims (right pane only, stopping above the lineup tray)
+        TextureRect topScrim = MakeScrim(true);
+        Place(topScrim, 0f, 0f, 1f, 0f, 441f, 0f, 0f, 104f);
+        _setupPanel.AddChild(topScrim);
+        TextureRect bottomScrim = MakeScrim(false);
+        Place(bottomScrim, 0f, 1f, 1f, 1f, 441f, -472f, 0f, -250f);
+        _setupPanel.AddChild(bottomScrim);
+
+        PanelContainer badge = MakeBadge(out _previewBadgeLabel, new Color("#38c6bc"));
+        Place(badge, 1f, 0f, 1f, 0f, -218f, 24f, -24f, 58f);
+        _setupPanel.AddChild(badge);
+
+        var overlay = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        Place(overlay, 0f, 1f, 1f, 1f, 474f, -366f, -24f, -278f);
+        overlay.AddThemeConstantOverride("separation", 2);
+        _setupPanel.AddChild(overlay);
+        _bandOverlaySub = BodyLabel("", 11, new Color("#38c6bc"));
+        overlay.AddChild(_bandOverlaySub);
+        _bandOverlayTitle = TypeLabel("", 36, _bone);
+        _bandOverlayTitle.ClipText = true;
+        _bandOverlayTitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        overlay.AddChild(_bandOverlayTitle);
+
+        // lineup tray
+        var tray = new Panel { MouseFilter = Control.MouseFilterEnum.Stop };
+        var trayStyle = new StyleBoxFlat
+        {
+            BgColor = new Color("#101212"),
+            BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.1f),
+            BorderWidthTop = 1,
+        };
+        tray.AddThemeStyleboxOverride("panel", trayStyle);
+        Place(tray, 0f, 1f, 1f, 1f, 441f, -250f, 0f, 0f);
+        _setupPanel.AddChild(tray);
+
+        var trayMargin = new MarginContainer();
+        Place(trayMargin, 0f, 0f, 1f, 1f, 22f, 12f, -22f, -14f);
+        tray.AddChild(trayMargin);
+        var trayCol = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        trayCol.AddThemeConstantOverride("separation", 10);
+        trayMargin.AddChild(trayCol);
+
+        var trayHeader = new HBoxContainer();
+        trayHeader.AddThemeConstantOverride("separation", 10);
+        trayCol.AddChild(trayHeader);
+        Label lineKick = Kicker("YOUR LINEUP");
+        lineKick.AddThemeColorOverride("font_color", new Color("#38c6bc"));
+        lineKick.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        trayHeader.AddChild(lineKick);
+        trayHeader.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        _editLookBtn = new Button { Text = "EDIT LOOK — P1", CustomMinimumSize = new Vector2(0, 36) };
+        StyleOutlineAmberButton(_editLookBtn);
+        _editLookBtn.Pressed += OpenLookEditor;
+        trayHeader.AddChild(_editLookBtn);
+
+        var cardsRow = new HBoxContainer();
+        cardsRow.AddThemeConstantOverride("separation", 8);
+        trayCol.AddChild(cardsRow);
+        for (var i = 0; i < 6; i++)
+        {
+            var idx = i;
+            var card = new Panel { CustomMinimumSize = new Vector2(118, 132), MouseFilter = Control.MouseFilterEnum.Stop };
+            cardsRow.AddChild(card);
+            _cards[i] = card;
+            var inner = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            Place(inner, 0f, 0f, 1f, 1f, 12f, 12f, -12f, -10f);
+            inner.AddThemeConstantOverride("separation", 4);
+            card.AddChild(inner);
+            _cardSlot[i] = BodyLabel("P1", 10, _dusk);
+            inner.AddChild(_cardSlot[i]);
+            inner.AddChild(new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+            _cardName[i] = BodyLabel("", 13, _bone);
+            _cardName[i].ClipText = true;
+            _cardName[i].TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            inner.AddChild(_cardName[i]);
+            _cardInst[i] = BodyLabel("", 10, _dusk);
+            _cardInst[i].ClipText = true;
+            _cardInst[i].TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            inner.AddChild(_cardInst[i]);
+            var barRect = new ColorRect { Color = _amber, MouseFilter = Control.MouseFilterEnum.Ignore };
+            Place(barRect, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 3f);
+            card.AddChild(barRect);
+            _cardBar[i] = barRect;
+            var hit = new Button
+            {
+                Text = "",
+                FocusMode = Control.FocusModeEnum.All,
+                MouseDefaultCursorShape = Control.CursorShape.PointingHand,
+            };
+            var empty = new StyleBoxEmpty();
+            hit.AddThemeStyleboxOverride("normal", empty);
+            hit.AddThemeStyleboxOverride("hover", empty);
+            hit.AddThemeStyleboxOverride("pressed", empty);
+            var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = new Color("#38c6bc") };
+            focus.SetBorderWidthAll(2);
+            hit.AddThemeStyleboxOverride("focus", focus);
+            Place(hit, 0f, 0f, 1f, 1f, 0f, 0f, 0f, 0f);
+            hit.Pressed += () => SelectPerformer(idx);
+            card.AddChild(hit);
+        }
+    }
+
+    private void BuildEditorHud()
+    {
+        _editorHud = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _editorHud.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _root.AddChild(_editorHud);
+        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop };
+        Place(row, 1f, 0f, 1f, 0f, -640f, 22f, -24f, 62f);
+        row.AddThemeConstantOverride("separation", 10);
+        _editorHud.AddChild(row);
+        PanelContainer badge = MakeBadge(out _editorBadge, new Color("#e0a23c"));
+        badge.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        row.AddChild(badge);
+        row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
+        var cancel = new Button { Text = "CANCEL", CustomMinimumSize = new Vector2(108, 40) };
+        StylePillButton(cancel, 12, 12);
+        cancel.Pressed += CancelLookEdit;
+        row.AddChild(cancel);
+        var done = new Button { Text = "DONE — USE THIS LOOK", CustomMinimumSize = new Vector2(210, 40) };
+        StylePrimaryButton(done);
+        done.AddThemeFontSizeOverride("font_size", 13);
+        done.Pressed += ApplyLookEdit;
+        row.AddChild(done);
+        _editorHud.Visible = false;
+    }
+
+    private void BuildStageHud()
+    {
+        _stageHud = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _stageHud.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _root.AddChild(_stageHud);
+
+        var info = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        info.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+        info.OffsetLeft = 28;
+        info.OffsetTop = 22;
+        info.OffsetRight = 620;
+        info.OffsetBottom = 130;
+        info.AddThemeConstantOverride("separation", 2);
+        _stageHud.AddChild(info);
+        info.AddChild(Kicker("CHANGE OF VENUE  //  LIVE ON STAGE"));
+        _venueTitle = TypeLabel("", 26, _bone);
+        info.AddChild(_venueTitle);
+        _stageSub = BodyLabel("", 12, _dusk);
+        info.AddChild(_stageSub);
+
+        var buttons = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop };
+        buttons.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        buttons.OffsetLeft = -390;
+        buttons.OffsetRight = -24;
+        buttons.OffsetTop = 22;
+        buttons.OffsetBottom = 60;
+        buttons.AddThemeConstantOverride("separation", 8);
+        _stageHud.AddChild(buttons);
+        var edit = new Button { Text = "EDIT LINEUP" };
+        StylePillButton(edit, 12, 12);
+        edit.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        edit.Pressed += ShowSetup;
+        buttons.AddChild(edit);
+        var mode = new Button { Text = "MODE" };
+        StylePillButton(mode, 12, 12);
+        mode.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        mode.Pressed += ShowModes;
+        buttons.AddChild(mode);
+
+        _beatLabel = BodyLabel("", 13, _amber);
+        _beatLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
+        _beatLabel.OffsetLeft = -240;
+        _beatLabel.OffsetRight = 240;
+        _beatLabel.OffsetTop = -54;
+        _beatLabel.OffsetBottom = -22;
+        _beatLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        _stageHud.AddChild(_beatLabel);
+    }
+
+    private void RefreshSetup()
+    {
+        if (_setupPanel is null || _countBtns.Length == 0) return;
+        for (var i = 0; i < _venueBtns.Length; i++) _venueBtns[i].ButtonPressed = i == _venue;
+        for (var i = 0; i < _countBtns.Length; i++) _countBtns[i].ButtonPressed = i == _count - 1;
+        for (var i = 0; i < _instrumentBtns.Length; i++)
+            _instrumentBtns[i].ButtonPressed = i == _instruments[_selectedPerformer];
+        var selectedInstrument = _instruments[_selectedPerformer];
+        var hasStyles = selectedInstrument == 1 || selectedInstrument == 3;
+        _bodyStyleSection.Visible = hasStyles;
+        if (hasStyles)
+        {
+            _guitarStyleHost.Visible = selectedInstrument == 1;
+            _bassStyleHost.Visible = selectedInstrument == 3;
+            _bodyStyleLabel.Text = $"BODY STYLE · P{_selectedPerformer + 1}";
+            Button[] styleBtns = selectedInstrument == 1 ? _guitarStyleBtns : _bassStyleBtns;
+            for (var i = 0; i < styleBtns.Length; i++) styleBtns[i].ButtonPressed = i == _instrumentStyles[_selectedPerformer];
+        }
+
+        _venueName = _venueEdit.Text.Trim();
+        if (_venueName.Length == 0) _venueName = VenueDefaultNames[_venue];
+        _instrumentLabel.Text = $"INSTRUMENT · P{_selectedPerformer + 1}";
+        _editLookBtn.Text = $"EDIT LOOK — P{_selectedPerformer + 1}";
+        _bandOverlaySub.Text = $"{VenueTypes[_venue]}  ·  AUTO TEMPO  ·  {_count} PLAYER{(_count == 1 ? "" : "S")}";
+        var trimmed = _venueEdit.Text.Trim();
+        _bandOverlayTitle.Text = (trimmed.Length == 0 ? VenueDefaultNames[_venue] : trimmed).ToUpperInvariant();
+        _bandOverlayTitle.Modulate = new Color(1f, 1f, 1f, trimmed.Length == 0 ? 0.55f : 1f);
+        _previewBadgeLabel.Text = "LIVE PREVIEW";
+
+        for (var i = 0; i < 6; i++)
+        {
+            var active = i < _count;
+            _cards[i].Visible = active;
+            if (!active) continue;
+            var selected = i == _selectedPerformer;
+            _cardSlot[i].Text = i == 0 ? "P1 · YOU" : _lookEdited[i] ? $"P{i + 1} · CUSTOM" : $"P{i + 1} · DEFAULT";
+            _cardSlot[i].AddThemeColorOverride("font_color", selected ? _amber : _dusk);
+            _cardName[i].Text = string.IsNullOrWhiteSpace(_names[i]) ? (i == 0 ? "Player 1" : $"Performer {i + 1}") : _names[i];
+            _cardInst[i].Text = InstrumentNames[Mathf.Clamp(_instruments[i], 0, InstrumentNames.Length - 1)];
+            _cardInst[i].AddThemeColorOverride("font_color", selected ? new Color(_bone.R, _bone.G, _bone.B, 0.78f) : _dusk);
+            var sb = new StyleBoxFlat
+            {
+                BgColor = selected ? new Color(_bone.R, _bone.G, _bone.B, 0.07f) : new Color(_bone.R, _bone.G, _bone.B, 0.03f),
+                BorderColor = selected ? _amber : new Color(_bone.R, _bone.G, _bone.B, 0.12f),
+            };
+            sb.SetBorderWidthAll(selected ? 2 : 1);
+            sb.CornerRadiusTopLeft = 4; sb.CornerRadiusTopRight = 4;
+            sb.CornerRadiusBottomLeft = 4; sb.CornerRadiusBottomRight = 4;
+            _cards[i].AddThemeStyleboxOverride("panel", sb);
+            _cardBar[i].Visible = selected;
+        }
+    }
+
+    private static VBoxContainer rowBox(HBoxContainer row)
+    {
+        // PillButtons already expands horizontally; wrapping in a column keeps the row full width.
+        var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        col.AddChild(row);
+        return col;
+    }
+
+    // ---- stage show -------------------------------------------------------
+
+    public void StartShow()
+    {
+        _venueName = _venueEdit.Text.Trim();
+        if (_venueName.Length == 0) _venueName = VenueDefaultNames[_venue];
+        EnsureLooks(false);
+        LeaveStage();
+        _modesPanel.Visible = false;
+        _setupPanel.Visible = false;
+        _changeModeBtn.Visible = false;
+        _editorHud.Visible = false;
+        _stageHud.Visible = true;
+        _screen = Screen.Stage;
+        BuildStageScene(true);
+    }
+
+    private void BuildStageScene(bool live)
+    {
+        LeaveStage();
+        _host.SetPlatformMode(true);
+        _host.ShowCustomizer(false);
+        Color accent = VenueAccent[_venue];
+        Color bg = VenueBg[_venue];
+
+        var spacing = StageSpacing();
+        var totalWidth = (_count - 1) * spacing;
+        var halfW = StageHalfWidth();
+        var radius = Mathf.Max(VenueDeckRadius[_venue], (_count - 1) * spacing * 0.5f + 0.65f);
+        _stageRoot = new Node3D { Name = "StageShow" };
+        AddChild(_stageRoot);
+
+        _host.ApplyStageBackdrop(bg, AmbientFor(_venue, accent), AmbientEnergy(_venue));
+        _host.SetStageLights(true);
+
+        BuildShell(halfW, radius, accent);
+        SpawnVenueSet(halfW);
+        BuildStageLights(halfW, accent);
+
+        _tempo.Reset();
+        _bpm = TempoEstimator.DefaultBpm;
+        _lastAudioMs = 0;
+        _capture?.ClearBuffer();
+        _previewVenueName = _venueName;
+        for (var i = 0; i < _count; i++)
+        {
+            var x = _count == 1 ? 0f : -totalWidth * 0.5f + i * spacing;
+            var actor = new StagePerformer(_stageRoot, LookFor(i), PerformerName(i), _instruments[i], _instrumentStyles[i], _mics[i], _instrumentColours[i]);
+            actor.Root.Position = new Vector3(x, 0f, i % 2 == 1 ? -0.16f : 0.04f);
+            actor.Root.RotationDegrees = new Vector3(0f, -x * 5.5f, 0f);
+            actor.SetTempo(live ? _bpm : 120f);
+            _actors.Add(actor);
+        }
+
+        _venueTitle.Text = _venueName.ToUpperInvariant();
+        _stageSub.Text = $"{VenueTypes[_venue]}  ·  {_count} PLAYER{(_count == 1 ? "" : "S")}  ·  LIVE";
+        _beatTime = 0f;
+        _beatLabel.Text = $"AUTO ~{Mathf.RoundToInt(_bpm)} BPM   ·   BAR 1   ·   BEAT 1";
+        if (!live)
+        {
+            var ringMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color("#ffb347"),
+                EmissionEnabled = true,
+                Emission = new Color("#ffb347"),
+                EmissionEnergyMultiplier = 1.5f,
+                Roughness = 0.4f,
+            };
+            _selectionRing = new MeshInstance3D
+            {
+                Mesh = new TorusMesh { InnerRadius = 0.33f, OuterRadius = 0.39f, Rings = 40, RingSegments = 8 },
+                MaterialOverride = ringMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            _stageRoot.AddChild(_selectionRing);
+            UpdateSelectionRing();
+        }
+        FrameStage();
+    }
+
+    private void UpdateSelectionRing()
+    {
+        if (_selectionRing is null || _selectedPerformer < 0 || _selectedPerformer >= _actors.Count) return;
+        Vector3 p = _actors[_selectedPerformer].Root.Position;
+        _selectionRing.Position = new Vector3(p.X, 0.03f, p.Z);
+    }
+
+    private static float AmbientEnergy(int venue) => venue switch
+    {
+        0 => 0.19f,
+        1 => 0.18f,
+        2 => 0.19f,
+        3 => 0.18f,
+        _ => 0.22f,
+    };
+
+    private static Color FloorTint(int venue) => venue switch
+    {
+        0 => new Color(0.98f, 0.88f, 0.76f),
+        1 => new Color(0.86f, 0.9f, 1.0f),
+        2 => new Color(0.92f, 0.82f, 0.74f),
+        3 => new Color(0.84f, 0.88f, 0.98f),
+        _ => new Color(1.0f, 0.9f, 0.74f),
+    };
+
+    private static Color AmbientFor(int venue, Color accent) => venue switch
+    {
+        0 => new Color(0.62f, 0.4f, 0.24f),
+        1 => new Color(0.3f, 0.4f, 0.55f),
+        2 => new Color(0.58f, 0.36f, 0.3f),
+        3 => new Color(0.34f, 0.48f, 0.72f),
+        _ => new Color(0.42f, 0.48f, 0.68f),
+    };
+
+    private StandardMaterial3D TexMaterial(string file, Color tint, float rough, float metal, Vector3 uvScale)
+    {
+        var mat = new StandardMaterial3D
+        {
+            AlbedoColor = tint,
+            Roughness = rough,
+            Metallic = metal,
+            Uv1Scale = uvScale,
+            TextureRepeat = true,
+        };
+        Texture2D? tex = GD.Load<Texture2D>($"res://assets/venues/textures/{file}");
+        if (tex is not null) mat.AlbedoTexture = tex;
+        return mat;
+    }
+
+    private MeshInstance3D AddBox(Vector3 size, Vector3 pos, Material mat, Node3D? parent = null)
+    {
+        var mesh = new MeshInstance3D { Mesh = new BoxMesh { Size = size }, Position = pos, MaterialOverride = mat };
+        (parent ?? _stageRoot!).AddChild(mesh);
+        return mesh;
+    }
+
+    private void BuildShell(float halfW, float radius, Color accent)
+    {
+        if (_stageRoot is null) return;
+        var festival = _venue == 4;
+
+        // stage deck: worn boards with clearer plank scale, readable skirt + rim
+        var floorTile = Mathf.Max(1f, radius * 2f / 1.25f);
+        StandardMaterial3D floorMat = TexMaterial("vb_stage_boards.png", FloorTint(_venue), 0.5f, 0.03f, new Vector3(floorTile, floorTile, 1f));
+        var skirtMat = new StandardMaterial3D
+        {
+            AlbedoColor = VenueFloor[_venue].Darkened(0.25f).Lerp(new Color("#3c424c"), 0.35f),
+            Roughness = 0.56f,
+            Metallic = 0.24f,
+        };
+        Color rimColor = _venue == 2 ? new Color("#6a5228") : new Color("#2b2e35");
+        var rimMat = new StandardMaterial3D { AlbedoColor = rimColor, Roughness = 0.36f, Metallic = 0.7f };
+
+        if (_venue == 3)
+        {
+            var deckW = Mathf.Max(11.5f, halfW * 2f + 3.2f);
+            const float deckD = 5.4f;
+            const float deckZ = -0.7f;
+            _stageRoot.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(deckW, 0.14f, deckD) },
+                Position = new Vector3(0f, -0.07f, deckZ),
+                MaterialOverride = floorMat,
+            });
+            var fasciaMat = new StandardMaterial3D { AlbedoColor = new Color("#2f3540"), Roughness = 0.58f, Metallic = 0.2f };
+            var noseMat = new StandardMaterial3D { AlbedoColor = new Color("#76808e"), Roughness = 0.32f, Metallic = 0.82f };
+            AddBox(new Vector3(deckW, 0.34f, 0.12f), new Vector3(0f, -0.2f, 2.02f), fasciaMat);
+            AddBox(new Vector3(deckW, 0.07f, 0.16f), new Vector3(0f, -0.005f, 2.01f), noseMat);
+            for (var i = -5; i <= 5; i++)
+            {
+                if (i == 0) continue;
+                AddBox(new Vector3(0.035f, 0.34f, 0.025f), new Vector3(i * 1.25f, -0.2f, 2.085f), new StandardMaterial3D { AlbedoColor = new Color("#1b2029"), Roughness = 0.6f });
+            }
+            AddBox(new Vector3(0.12f, 0.34f, deckD), new Vector3(-deckW * 0.5f, -0.2f, deckZ), fasciaMat);
+            AddBox(new Vector3(0.12f, 0.34f, deckD), new Vector3(deckW * 0.5f, -0.2f, deckZ), fasciaMat);
+        }
+        else
+        {
+            _stageRoot.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = radius, BottomRadius = radius + 0.04f, Height = 0.12f, RadialSegments = 72 },
+                Position = new Vector3(0f, -0.06f, 0f),
+                MaterialOverride = floorMat,
+            });
+            _stageRoot.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = radius + 0.05f, BottomRadius = radius + 0.09f, Height = 0.24f, RadialSegments = 72 },
+                Position = new Vector3(0f, -0.22f, 0f),
+                MaterialOverride = skirtMat,
+            });
+            _stageRoot.AddChild(new MeshInstance3D
+            {
+                Mesh = new TorusMesh { InnerRadius = radius - 0.025f, OuterRadius = radius + 0.03f, Rings = 72, RingSegments = 8 },
+                Position = new Vector3(0f, -0.005f, 0f),
+                MaterialOverride = rimMat,
+            });
+        }
+
+        if (festival)
+        {
+            StandardMaterial3D groundMat = TexMaterial("vb_grass.png", new Color(1.0f, 1.02f, 0.96f), 0.94f, 0f, new Vector3(30f, 30f, 1f));
+            _stageRoot.AddChild(new MeshInstance3D
+            {
+                Mesh = new PlaneMesh { Size = new Vector2(70f, 70f) },
+                Position = new Vector3(0f, -0.11f, 0f),
+                MaterialOverride = groundMat,
+            });
+            BuildFestivalSky();
+            BuildFestivalSign(accent);
+            return;
+        }
+
+        // dim room floor below/around the stage deck so the bottom of frame never reads as void
+        StandardMaterial3D roomFloor = TexMaterial("vb_concrete.png", _venue switch
+        {
+            0 => new Color(0.34f, 0.28f, 0.22f),
+            1 => new Color(0.3f, 0.34f, 0.42f),
+            2 => new Color(0.34f, 0.26f, 0.24f),
+            _ => new Color(0.3f, 0.35f, 0.44f),
+        }, 0.82f, 0.05f, new Vector3(22f, 22f, 1f));
+        _stageRoot.AddChild(new MeshInstance3D
+        {
+            Mesh = new PlaneMesh { Size = new Vector2(60f, 60f) },
+            Position = new Vector3(0f, -0.3f, 0f),
+            MaterialOverride = roomFloor,
+        });
+
+        var wallZ = -1.85f + VenueZOffset[_venue];
+        var wallW = Mathf.Max(14f, halfW * 2f + 9f);
+        var wallH = 5.6f;
+        var wallUv = new Vector3(wallW / 2.6f, wallH / 2.6f, 1f);
+        StandardMaterial3D wallMat;
+        switch (_venue)
+        {
+            case 0:
+                wallUv = new Vector3(wallW / 1.75f, wallH / 1.75f, 1f);
+                wallMat = TexMaterial("vb_brick.png", new Color(0.7f, 0.63f, 0.56f), 0.92f, 0f, wallUv);
+                _stageRoot.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(wallW, 1.15f, 0.1f) },
+                    Position = new Vector3(0f, 0.575f, wallZ + 0.07f),
+                    MaterialOverride = TexMaterial("vb_wood_planks.png", new Color(0.46f, 0.36f, 0.29f), 0.82f, 0f, new Vector3(wallW / 1.5f, 0.8f, 1f)),
+                });
+                AddBox(new Vector3(wallW, 0.09f, 0.13f), new Vector3(0f, 1.17f, wallZ + 0.1f), new StandardMaterial3D { AlbedoColor = new Color("#2a1c12"), Roughness = 0.72f });
+                break;
+            case 1:
+                wallMat = TexMaterial("vb_concrete.png", new Color(0.58f, 0.66f, 0.78f), 0.8f, 0.05f, wallUv);
+                break;
+            case 2:
+                wallMat = TexMaterial("vb_concrete.png", new Color(0.55f, 0.36f, 0.36f), 0.86f, 0.02f, wallUv);
+                _stageRoot.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(wallW, 1.0f, 0.1f) },
+                    Position = new Vector3(0f, 0.5f, wallZ + 0.08f),
+                    MaterialOverride = TexMaterial("vb_wood_planks.png", new Color(0.36f, 0.28f, 0.24f), 0.66f, 0.02f, new Vector3(wallW / 1.5f, 0.75f, 1f)),
+                });
+                AddBox(new Vector3(wallW, 0.1f, 0.12f), new Vector3(0f, 1.02f, wallZ + 0.13f), new StandardMaterial3D { AlbedoColor = new Color("#5a4535"), Roughness = 0.5f, Metallic = 0.08f });
+                break;
+            default:
+                wallMat = TexMaterial("vb_concrete.png", new Color(0.44f, 0.52f, 0.68f), 0.7f, 0.1f, wallUv);
+                break;
+        }
+        _stageRoot.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(wallW, wallH, 0.12f) },
+            Position = new Vector3(0f, wallH * 0.5f, wallZ),
+            MaterialOverride = wallMat,
+        });
+
+        if (_venue == 3)
+        {
+            var seamMat = new StandardMaterial3D { AlbedoColor = new Color("#1a2330"), Roughness = 0.6f, Metallic = 0.2f };
+            for (var i = -5; i <= 5; i++)
+            {
+                if (i == 0) continue;
+                AddBox(new Vector3(0.035f, wallH, 0.025f), new Vector3(i * 1.35f, wallH * 0.5f, wallZ + 0.07f), seamMat);
+            }
+            AddBox(new Vector3(wallW, 0.035f, 0.025f), new Vector3(0f, 1.05f, wallZ + 0.07f), seamMat);
+            AddBox(new Vector3(wallW, 0.03f, 0.025f), new Vector3(0f, 2.92f, wallZ + 0.07f), seamMat);
+        }
+
+        if (_venue == 1 || _venue == 3)
+        {
+            var neonMat = new StandardMaterial3D
+            {
+                AlbedoColor = accent,
+                EmissionEnabled = true,
+                Emission = accent,
+                EmissionEnergyMultiplier = 2.4f,
+            };
+            var tubeLen = wallW * 0.68f;
+            AddBox(new Vector3(tubeLen, 0.028f, 0.028f), new Vector3(0f, 2.76f, wallZ + 0.085f), neonMat);
+            for (var i = 0; i < 7; i++)
+            {
+                var x = Mathf.Lerp(-tubeLen * 0.46f, tubeLen * 0.46f, i / 6f);
+                AddBox(new Vector3(0.03f, 0.07f, 0.06f), new Vector3(x, 2.76f, wallZ + 0.05f), rimMat);
+            }
+            foreach (var sx in new[] { -1f, 1f })
+                AddBox(new Vector3(0.05f, 0.07f, 0.07f), new Vector3(sx * tubeLen * 0.5f, 2.76f, wallZ + 0.085f), rimMat);
+        }
+
+        BuildSignBoard(halfW, accent, wallZ);
+    }
+
+    private void BuildSignBoard(float halfW, Color accent, float wallZ)
+    {
+        var signX = _venue == 0 ? 0.46f : 0f;
+        var signW = Mathf.Clamp(_venueName.Length * 0.135f + 0.72f, 2.0f, Mathf.Max(2.0f, halfW * 2f - 0.5f));
+        var signY = _venue == 2 ? 2.16f : 2.32f;
+        Color boardColor = _venue switch
+        {
+            0 => new Color("#23150c"),
+            1 => new Color("#10141b"),
+            2 => new Color("#260c13"),
+            3 => new Color("#0b1018"),
+            _ => new Color("#181222"),
+        };
+        StandardMaterial3D boardMat = _venue == 0 || _venue == 4
+            ? TexMaterial("vb_wood_planks.png", new Color(0.55f, 0.45f, 0.38f), 0.72f, 0f, new Vector3(signW / 1.2f, 0.5f, 1f))
+            : _venue == 2
+                ? TexMaterial("vb_velvet.png", new Color(0.42f, 0.3f, 0.32f), 0.84f, 0f, new Vector3(signW / 1.4f, 0.55f, 1f))
+                : new StandardMaterial3D { AlbedoColor = boardColor, Roughness = 0.55f, Metallic = 0.15f };
+        AddBox(new Vector3(signW, 0.58f, 0.07f), new Vector3(signX, signY, wallZ + 0.06f), boardMat);
+        Color trim = _venue switch
+        {
+            0 => new Color("#c9954e"),
+            1 => accent,
+            2 => new Color("#c9a24a"),
+            3 => accent,
+            _ => new Color("#e0a23c"),
+        };
+        var outerMat = new StandardMaterial3D
+        {
+            AlbedoColor = trim.Darkened(_venue == 2 ? 0.55f : 0.35f),
+            Roughness = 0.48f,
+            Metallic = 0.5f,
+        };
+        var trimMat = new StandardMaterial3D
+        {
+            AlbedoColor = trim,
+            Roughness = 0.3f,
+            Metallic = 0.76f,
+            EmissionEnabled = true,
+            Emission = trim,
+            EmissionEnergyMultiplier = 0.35f,
+        };
+        foreach (var sy in new[] { -1f, 1f })
+        {
+            AddBox(new Vector3(signW + 0.16f, 0.06f, 0.1f), new Vector3(signX, signY + sy * 0.33f, wallZ + 0.065f), outerMat);
+            AddBox(new Vector3(signW + 0.07f, 0.035f, 0.11f), new Vector3(signX, signY + sy * 0.29f, wallZ + 0.075f), trimMat);
+            AddBox(new Vector3(signW - 0.12f, 0.014f, 0.095f), new Vector3(signX, signY + sy * 0.245f, wallZ + 0.098f), trimMat);
+        }
+        foreach (var sx in new[] { -1f, 1f })
+        {
+            AddBox(new Vector3(0.06f, 0.66f, 0.1f), new Vector3(signX + sx * (signW * 0.5f + 0.05f), signY, wallZ + 0.065f), outerMat);
+            AddBox(new Vector3(0.035f, 0.6f, 0.11f), new Vector3(signX + sx * (signW * 0.5f + 0.015f), signY, wallZ + 0.075f), trimMat);
+            AddBox(new Vector3(0.014f, signW * 0.16f, 0.095f), new Vector3(signX + sx * (signW * 0.5f - 0.08f), signY, wallZ + 0.098f), trimMat);
+            foreach (var sy in new[] { -1f, 1f })
+            {
+                var rose = new MeshInstance3D
+                {
+                    Mesh = new SphereMesh { Radius = 0.05f, Height = 0.1f, RadialSegments = 12, Rings = 6 },
+                    MaterialOverride = trimMat,
+                    Position = new Vector3(signX + sx * (signW * 0.5f + 0.05f), signY + sy * 0.33f, wallZ + 0.12f),
+                    Scale = new Vector3(1f, 1f, 0.55f),
+                };
+                _stageRoot!.AddChild(rose);
+            }
+        }
+        foreach (var sx in new[] { -1f, 1f })
+            AddBox(new Vector3(0.045f, 0.045f, 0.22f), new Vector3(signX + sx * signW * 0.34f, signY + 0.34f, wallZ - 0.03f), rimMat());
+        FontFile font = _venue == 3 ? _sans : _type;
+        Color textColor = _venue == 2 ? new Color("#f0cc84") : _venue == 4 ? new Color("#ffe3b0") : _bone;
+        var fontSize = _venue == 3 ? 58 : 64;
+        _stageRoot!.AddChild(new Label3D
+        {
+            Text = _venueName.ToUpperInvariant(),
+            Font = font,
+            FontSize = fontSize,
+            PixelSize = 0.004f,
+            Modulate = new Color(0.05f, 0.03f, 0.02f),
+            OutlineSize = 0,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Position = new Vector3(signX + 0.012f, signY - 0.018f, wallZ + 0.102f),
+        });
+        _stageRoot.AddChild(new Label3D
+        {
+            Text = _venueName.ToUpperInvariant(),
+            Font = font,
+            FontSize = fontSize,
+            PixelSize = 0.004f,
+            Modulate = textColor,
+            OutlineSize = 0,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Position = new Vector3(signX, signY, wallZ + 0.115f),
+        });
+    }
+
+    private static StandardMaterial3D rimMat() => new StandardMaterial3D { AlbedoColor = new Color("#2a2d34"), Roughness = 0.4f, Metallic = 0.62f };
+
+    private void BuildFestivalSign(Color accent)
+    {
+        var signW = Mathf.Clamp(_venueName.Length * 0.165f + 0.9f, 2.5f, 4.9f);
+        const float signY = 2.32f;
+        var boardMat = new StandardMaterial3D { AlbedoColor = new Color("#2a2140"), Roughness = 0.82f };
+        AddBox(new Vector3(signW, 0.68f, 0.05f), new Vector3(0f, signY, -1.8f), boardMat);
+        foreach (var sx in new[] { -1f, 1f })
+        {
+            AddBox(new Vector3(0.07f, 0.84f, 0.08f), new Vector3(sx * (signW * 0.5f + 0.035f), signY, -1.78f), new StandardMaterial3D { AlbedoColor = new Color("#2b2118"), Roughness = 0.85f });
+            AddBox(new Vector3(0.035f, 0.82f, 0.03f), new Vector3(sx * signW * 0.32f, signY + 0.56f, -1.8f), new StandardMaterial3D { AlbedoColor = new Color("#2b2118"), Roughness = 0.85f });
+        }
+        _stageRoot!.AddChild(new Label3D
+        {
+            Text = _venueName.ToUpperInvariant(),
+            Font = _type,
+            FontSize = 72,
+            PixelSize = 0.0042f,
+            Modulate = new Color(0.06f, 0.04f, 0.03f),
+            OutlineSize = 0,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Position = new Vector3(0.014f, signY - 0.02f, -1.742f),
+        });
+        _stageRoot.AddChild(new Label3D
+        {
+            Text = _venueName.ToUpperInvariant(),
+            Font = _type,
+            FontSize = 72,
+            PixelSize = 0.0042f,
+            Modulate = new Color("#ffe3b0"),
+            OutlineSize = 0,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Position = new Vector3(0f, signY, -1.75f),
+        });
+    }
+
+    private void BuildFestivalSky()
+    {
+        var grad = new Gradient
+        {
+            Offsets = new[] { 0f, 0.4f, 0.56f, 0.66f, 0.72f, 0.78f, 1f },
+            Colors = new[]
+            {
+                new Color("#0b1330"), new Color("#1d2148"), new Color("#3a2f58"),
+                new Color("#8a4f62"), new Color("#c97a4e"), new Color("#3a2735"), new Color("#0c0c14"),
+            },
+        };
+        var tex = new GradientTexture2D
+        {
+            Gradient = grad,
+            Width = 32,
+            Height = 512,
+            Fill = GradientTexture2D.FillEnum.Linear,
+            FillFrom = new Vector2(0.5f, 0f),
+            FillTo = new Vector2(0.5f, 1f),
+        };
+        var skyMat = new StandardMaterial3D
+        {
+            AlbedoTexture = tex,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        _stageRoot!.AddChild(new MeshInstance3D
+        {
+            Mesh = new QuadMesh { Size = new Vector2(64f, 28f) },
+            Position = new Vector3(0f, 7.5f, -24f),
+            MaterialOverride = skyMat,
+        });
+
+        Texture2D? starTex = GD.Load<Texture2D>("res://assets/venues/textures/vb_star.png");
+        if (starTex is null) return;
+        var starMat = new StandardMaterial3D
+        {
+            AlbedoTexture = starTex,
+            AlbedoColor = new Color(0.85f, 0.9f, 1f),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            NoDepthTest = false,
+        };
+        var starMesh = new QuadMesh { Size = new Vector2(0.085f, 0.085f) };
+        var rng = new RandomNumberGenerator { Seed = 20261219 };
+        var stars = new Node3D { Name = "Stars" };
+        _stageRoot.AddChild(stars);
+        for (var i = 0; i < 28; i++)
+        {
+            var x = rng.RandfRange(-11f, 11f);
+            var y = rng.RandfRange(4.6f, 9.5f);
+            var scale = rng.RandfRange(0.7f, 1.9f);
+            stars.AddChild(new MeshInstance3D
+            {
+                Mesh = starMesh,
+                MaterialOverride = starMat,
+                Position = new Vector3(x, y, -21f + i * 0.04f),
+                Scale = new Vector3(scale, scale, 1f),
+            });
+        }
+    }
+
+    private void BuildStageLights(float halfW, Color accent)
+    {
+        if (_stageRoot is null) return;
+        var span = Mathf.Max(12f, halfW * 2f + 8f);
+        void SpotAt(Vector3 pos, Vector3 target, Color col, float energy, float angle, bool shadow = false)
+        {
+            var l = new SpotLight3D
+            {
+                LightColor = col,
+                LightEnergy = energy,
+                SpotRange = span + 6f,
+                SpotAngle = angle,
+                SpotAttenuation = 1.05f,
+                ShadowEnabled = shadow,
+                ShadowBias = 0.06f,
+                Position = pos,
+            };
+            _stageRoot.AddChild(l);
+            l.LookAt(target);
+        }
+        void Spot(Vector3 pos, Color col, float energy, float angle, bool shadow = false) =>
+            SpotAt(pos, new Vector3(0f, 0.95f, 0.05f), col, energy, angle, shadow);
+        void Omni(Vector3 pos, Color col, float energy, float range)
+        {
+            _stageRoot.AddChild(new OmniLight3D { LightColor = col, LightEnergy = energy, OmniRange = range, Position = pos });
+        }
+        switch (_venue)
+        {
+            case 0:
+                Spot(new Vector3(-halfW * 0.45f, 3.25f, 2.7f), new Color("#ffbe7a"), 4.6f, 44f, true);
+                Spot(new Vector3(halfW * 0.65f, 2.7f, -0.5f), new Color("#ff9a55"), 1.8f, 38f);
+                SpotAt(new Vector3(halfW * 0.5f, 2.6f, 1.8f), new Vector3(1.2f, 1.2f, -1.4f), new Color("#ffbe82"), 1.0f, 42f);
+                Omni(new Vector3(-1.2f, 2.25f, -0.9f), new Color("#ffb066"), 1.2f, 3.4f);
+                Omni(new Vector3(0.2f, 2.45f, -0.35f), new Color("#ffb870"), 0.8f, 3.2f);
+                Omni(new Vector3(0f, 1.7f, 3.1f), new Color("#ffd2a8"), 0.9f, 5.5f);
+                Omni(new Vector3(2.0f, 1.6f, 2.2f), new Color("#ffc890"), 0.6f, 4.0f);
+                break;
+            case 1:
+                Spot(new Vector3(-halfW * 0.4f, 3.4f, 2.7f), new Color("#ffd2a0"), 3.4f, 44f, true);
+                Spot(new Vector3(-halfW * 0.9f, 2.85f, -0.45f), accent, 4.2f, 38f);
+                Spot(new Vector3(halfW * 0.95f, 2.85f, -0.45f), new Color("#ff3f8f"), 3.8f, 38f);
+                SpotAt(new Vector3(0f, 3.0f, 2.0f), new Vector3(0f, 2.2f, -1.8f), accent, 1.1f, 64f);
+                SpotAt(new Vector3(halfW * 1.2f, 3.0f, 1.5f), new Vector3(-0.8f, 2.0f, -1.8f), new Color("#ff3f8f"), 0.6f, 64f);
+                Omni(new Vector3(0f, 1.8f, 2.8f), new Color("#6f96d8"), 0.85f, 5.0f);
+                Omni(new Vector3(0f, 2.45f, -0.4f), new Color("#bfe9ff"), 0.5f, 2.8f);
+                Omni(new Vector3(1.95f, 2.4f, -0.25f), new Color("#e6fbff"), 1.2f, 2.2f);
+                Omni(new Vector3(0f, 1.7f, 3.1f), new Color("#d8e2f4"), 1.15f, 5.8f);
+                Omni(new Vector3(-halfW * 0.65f, 2.7f, -1.55f), accent, 0.55f, 1.7f);
+                Omni(new Vector3(halfW * 0.65f, 2.7f, -1.55f), accent, 0.55f, 1.7f);
+                break;
+            case 2:
+                Spot(new Vector3(-halfW * 0.3f, 3.35f, 2.5f), new Color("#ffc78a"), 4.3f, 48f, true);
+                Spot(new Vector3(halfW * 0.42f, 3.35f, 2.55f), new Color("#ffc080"), 2.2f, 46f);
+                Spot(new Vector3(0f, 2.8f, -0.5f), new Color("#ff8a4a"), 1.5f, 38f);
+                SpotAt(new Vector3(0f, 2.9f, 1.8f), new Vector3(0f, 2.2f, -1.8f), new Color("#ffb47a"), 1.1f, 56f);
+                Omni(new Vector3(-0.9f, 0.42f, 0.7f), new Color("#ffb066"), 0.2f, 1.4f);
+                Omni(new Vector3(0.9f, 0.42f, 0.7f), new Color("#ffb066"), 0.2f, 1.4f);
+                Omni(new Vector3(-halfW * 0.62f, 2.15f, -1.5f), new Color("#ffc080"), 0.9f, 2.2f);
+                Omni(new Vector3(halfW * 0.62f, 2.15f, -1.5f), new Color("#ffc080"), 0.9f, 2.2f);
+                Omni(new Vector3(0f, 1.7f, 3.1f), new Color("#ffe0c0"), 0.95f, 5.8f);
+                break;
+            case 3:
+                Spot(new Vector3(-halfW * 0.4f, 3.55f, 2.75f), new Color("#bcd4ff"), 3.4f, 46f, true);
+                Spot(new Vector3(-halfW * 0.95f, 3.0f, -0.45f), new Color("#3f8dff"), 4.8f, 40f);
+                Spot(new Vector3(halfW * 0.95f, 3.0f, -0.45f), new Color("#ff3aa8"), 4.2f, 40f);
+                SpotAt(new Vector3(-halfW * 0.8f, 3.1f, 1.4f), new Vector3(-1.0f, 2.0f, -1.8f), new Color("#3f8dff"), 1.2f, 60f);
+                SpotAt(new Vector3(halfW * 0.8f, 3.1f, 1.4f), new Vector3(1.0f, 2.0f, -1.8f), new Color("#ff3aa8"), 0.85f, 60f);
+                Omni(new Vector3(-1.95f, 1.7f, -1.3f), new Color("#5fa8ff"), 1.4f, 3.6f);
+                Omni(new Vector3(1.95f, 1.7f, -1.3f), new Color("#ff4fa8"), 1.2f, 3.6f);
+                Omni(new Vector3(0f, 1.7f, 3.1f), new Color("#cfe0ff"), 1.15f, 6.0f);
+                break;
+            default:
+                Spot(new Vector3(halfW * 0.45f, 3.4f, 2.4f), new Color("#ffb066"), 4.4f, 44f, true);
+                Spot(new Vector3(-halfW * 0.5f, 2.8f, 2.6f), new Color("#5a78d8"), 1.4f, 46f);
+                Spot(new Vector3(-halfW * 0.85f, 2.85f, -0.4f), new Color("#ff4f9e"), 3.0f, 34f);
+                Omni(new Vector3(0f, 2.62f, -0.5f), new Color("#ffb066"), 0.85f, 4.4f);
+                Omni(new Vector3(-1.9f, 1.3f, 0.3f), new Color("#ffc890"), 0.75f, 2.4f);
+                Omni(new Vector3(0f, 1.5f, 2.7f), new Color("#ffc890"), 0.55f, 4.8f);
+                Omni(new Vector3(0f, 1.7f, 3.1f), new Color("#ffd6b0"), 0.9f, 6.2f);
+                _stageRoot.AddChild(new DirectionalLight3D
+                {
+                    LightColor = new Color("#7184c8"),
+                    LightEnergy = 0.42f,
+                    RotationDegrees = new Vector3(-34f, 28f, 0f),
+                });
+                Omni(new Vector3(0f, 2.2f, -8.5f), new Color("#ffbe82"), 1.1f, 11f);
+                break;
+        }
+    }
+
+    private void FrameStage()
+    {
+        Vector2 view = GetViewport().GetVisibleRect().Size;
+        _lastViewSize = view;
+        var aspect = view.X / Mathf.Max(view.Y, 1f);
+        var tanV = Mathf.Tan(Mathf.DegToRad(_cam.Fov * 0.5f));
+        var tanH = tanV * aspect;
+        var halfW = StageHalfWidth();
+        var targetY = VenueCamTargetY[_venue];
+        var halfH = VenueCamHalfH[_venue];
+        var camHeight = VenueCamHeight[_venue];
+        var dist = Mathf.Max(halfH / tanV, halfW / tanH) * 1.08f;
+        var camX = 0f;
+        var lookX = 0f;
+        var lookY = targetY;
+        var camY = targetY + camHeight;
+        if (_screen == Screen.Setup)
+        {
+            var vw = Mathf.Max(view.X, 1f);
+            var vh = Mathf.Max(view.Y, 1f);
+            var panel = Mathf.Clamp(440f / vw, 0f, 0.6f);
+            var tray = Mathf.Clamp(250f / vh, 0f, 0.6f);
+            var availW = Mathf.Max(0.25f, 1f - panel);
+            var availH = Mathf.Max(0.25f, 1f - tray);
+            dist = Mathf.Max(halfH / (tanV * availH), halfW / (tanH * availW)) * 1.04f;
+            var dx = panel * tanH * dist;
+            var dy = tray * tanV * dist;
+            camX = -dx;
+            lookX = -dx;
+            lookY = targetY - dy;
+            camY = targetY + camHeight - dy;
+        }
+        _cam.Fov = 34f;
+        _cam.Position = new Vector3(camX, camY, dist);
+        _cam.LookAt(new Vector3(lookX, lookY, 0f));
+    }
+
+    private void SpawnVenueSet(float halfW)
+    {
+        if (_stageRoot is null) return;
+        PackedScene? packed = GD.Load<PackedScene>($"res://assets/venues/{VenueFiles[_venue]}.glb");
+        if (packed is null)
+        {
+            GD.PushError($"Missing venue model: {VenueFiles[_venue]}.glb");
+            return;
+        }
+        Node3D set = packed.Instantiate<Node3D>();
+        set.Name = "VenueSet";
+        set.Position = new Vector3(0f, 0f, VenueZOffset[_venue]);
+        _stageRoot.AddChild(set);
+        var delta = halfW - VenueRefHalfW;
+        var topScale = Mathf.Max(0.45f, halfW / VenueRefHalfW);
+        foreach (Node child in set.GetChildren())
+        {
+            if (child is not Node3D node) continue;
+            var n = node.Name.ToString();
+            if (n.EndsWith("_left", StringComparison.Ordinal))
+                node.Position += new Vector3(-delta, 0f, 0f);
+            else if (n.EndsWith("_right", StringComparison.Ordinal))
+                node.Position += new Vector3(delta, 0f, 0f);
+            else if (n.EndsWith("_top", StringComparison.Ordinal))
+                node.Scale = new Vector3(topScale, 1f, 1f);
+            else if (n.EndsWith("_core", StringComparison.Ordinal) && _venue == 3)
+                node.Scale = new Vector3(1.55f, 1f, 1f);
+        }
+    }
+
+    private float StageSpacing() => _count <= 4 ? 1.36f : _count == 5 ? 1.2f : 1.1f;
+
+    private float PerformerHalfWidth() => (_count - 1) * StageSpacing() * 0.5f + 1.12f;
+
+    private float StageHalfWidth() => Mathf.Max(VenueHalfW[_venue], PerformerHalfWidth());
+
+    private void EnsureAudioBus()
+    {
+        const string busName = "Music";
+        var bus = AudioServer.GetBusIndex(busName);
+        if (bus < 0)
+        {
+            AudioServer.AddBus();
+            bus = AudioServer.GetBusCount() - 1;
+            AudioServer.SetBusName(bus, busName);
+        }
+        for (var i = 0; i < AudioServer.GetBusEffectCount(bus); i++)
+        {
+            if (AudioServer.GetBusEffect(bus, i) is AudioEffectCapture existing)
+            {
+                _capture = existing;
+                return;
+            }
+        }
+        var capture = new AudioEffectCapture { BufferLength = 6f };
+        AudioServer.AddBusEffect(bus, capture, -1);
+        _capture = capture;
+    }
+
+    private void PollAudio()
+    {
+        if (_capture is not null)
+        {
+            var frames = _capture.GetFramesAvailable();
+            if (frames > 0)
+            {
+                Vector2[] data = _capture.GetBuffer(frames);
+                if (data.Length > 0)
+                {
+                    var mono = new float[data.Length];
+                    for (var i = 0; i < data.Length; i++) mono[i] = (data[i].X + data[i].Y) * 0.5f;
+                    _tempo.Push(mono, (float)AudioServer.GetMixRate());
+                    _lastAudioMs = Time.GetTicksMsec();
+                }
+            }
+        }
+        if (_tempo.Confidence > 0.08f && Time.GetTicksMsec() - _lastAudioMs < 4000)
+        {
+            var next = Mathf.Lerp(_bpm, _tempo.Bpm, 0.08f);
+            if (Mathf.Abs(next - _bpm) > 0.02f)
+            {
+                _bpm = next;
+                foreach (StagePerformer actor in _actors) actor.SetTempo(_bpm);
+            }
+        }
+    }
+
+    private void LeaveStage()
+    {
+        if (_stageRoot is not null && GodotObject.IsInstanceValid(_stageRoot))
+        {
+            _stageRoot.QueueFree();
+            _stageRoot = null;
+        }
+        _selectionRing = null;
+        _actors.Clear();
+    }
+
+    private void EnsureLooks(bool refreshSaved)
+    {
+        if (!_looksInit)
+        {
+            _looks[0] = new CharacterAppearance(0, 0, 1, 0, 0, 0, 0, 0);
+            _names[0] = "Player 1";
+            for (var i = 1; i < 6; i++)
+            {
+                var gender = (byte)(i % 2);
+                var body = (byte)((i + 1) % 3);
+                var outfit = (byte)((i * 2 + 1) % 6);
+                var hair = (byte)((i + 1) % 3);
+                var hairColor = (byte)((i * 2 + 2) % HairPalette.Colors.Length);
+                var skin = (byte)(i % CharacterAppearance.SkinCount);
+                var colour = (byte)((i * 3 + 2) % CharacterAppearance.PaletteSize);
+                var accessory = (byte)(i % 4);
+                _looks[i] = new CharacterAppearance(gender, body, outfit, hair, hairColor, skin, colour, accessory);
+                _names[i] = $"Bandmate {i + 1}";
+            }
+            _looksInit = true;
+        }
+        if (refreshSaved && !_lookEdited[0])
+        {
+            CharacterAppearance saved = _host.SavedAppearance;
+            _looks[0] = saved.IsValid ? saved : new CharacterAppearance(0, 0, 1, 0, 0, 0, 0, 0);
+            _names[0] = string.IsNullOrWhiteSpace(_host.SavedName) ? "Player 1" : _host.SavedName;
+        }
+    }
+
+    private CharacterAppearance LookFor(int i) => _looks[Mathf.Clamp(i, 0, 5)];
+
+    private string PerformerName(int i)
+    {
+        var n = _names[Mathf.Clamp(i, 0, 5)];
+        return string.IsNullOrWhiteSpace(n) ? (i == 0 ? "Player 1" : $"Performer {i + 1}") : n;
+    }
+
+    // ---- style helpers ----------------------------------------------------
+
+    private Label Kicker(string text)
+    {
+        var l = new Label { Text = text };
+        l.AddThemeFontOverride("font", _type);
+        l.AddThemeFontSizeOverride("font_size", 12);
+        l.AddThemeColorOverride("font_color", _amber);
+        return l;
+    }
+
+    private Label TypeLabel(string text, int size, Color color)
+    {
+        var l = new Label { Text = text };
+        l.AddThemeFontOverride("font", _type);
+        l.AddThemeFontSizeOverride("font_size", size);
+        l.AddThemeColorOverride("font_color", color);
+        return l;
+    }
+
+    private Label BodyLabel(string text, int size, Color color)
+    {
+        var l = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
+        l.AddThemeFontOverride("font", _sans);
+        l.AddThemeFontSizeOverride("font_size", size);
+        l.AddThemeColorOverride("font_color", color);
+        return l;
+    }
+
+    private Label RowLabel(string text)
+    {
+        var l = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center };
+        l.AddThemeFontOverride("font", _type);
+        l.AddThemeFontSizeOverride("font_size", 12);
+        l.AddThemeColorOverride("font_color", _dusk);
+        return l;
+    }
+
+    private static Control Spacer(int h) => new Control { CustomMinimumSize = new Vector2(0, h), MouseFilter = Control.MouseFilterEnum.Ignore };
+
+    private static Control FullRect(Control c)
+    {
+        c.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        return c;
+    }
+
+    private void Divider(VBoxContainer parent) =>
+        parent.AddChild(new ColorRect { Color = _hairline, CustomMinimumSize = new Vector2(0, 1) });
+
+    private HBoxContainer InlineRow(string title, Control control)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 8);
+        Label label = RowLabel(title);
+        label.CustomMinimumSize = new Vector2(92, 0);
+        row.AddChild(label);
+        control.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(control);
+        return row;
+    }
+
+    private VBoxContainer Labeled(string title, Control control)
+    {
+        var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        col.AddThemeConstantOverride("separation", 2);
+        col.AddChild(RowLabel(title));
+        control.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        col.AddChild(control);
+        return col;
+    }
+
+    private Button[] PillButtons(string[] labels, int selected, Action<int> onPick, out HBoxContainer row, int fontSize = 12, int padding = 6, int separation = 4)
+    {
+        row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        row.AddThemeConstantOverride("separation", separation);
+        var group = new ButtonGroup();
+        var buttons = new Button[labels.Length];
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var idx = i;
+            var b = new Button
+            {
+                Text = labels[i].ToUpperInvariant(),
+                ToggleMode = true,
+                ButtonGroup = group,
+                ButtonPressed = idx == selected,
+                CustomMinimumSize = new Vector2(0, 32),
+                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+                FocusMode = Control.FocusModeEnum.All,
+            };
+            StylePillButton(b, fontSize, padding);
+            b.Pressed += () => onPick(idx);
+            row.AddChild(b);
+            buttons[i] = b;
+        }
+        return buttons;
+    }
+
+    private Button MakeBigButton(string text, bool primary)
+    {
+        var b = new Button
+        {
+            Text = text,
+            CustomMinimumSize = new Vector2(0, 68),
+            FocusMode = Control.FocusModeEnum.All,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+        };
+        if (primary)
+        {
+            StylePrimaryButton(b);
+            b.AddThemeFontSizeOverride("font_size", 20);
+        }
+        else
+        {
+            StylePillButton(b, 20, 14);
+        }
+        return b;
+    }
+
+    private void StyleField(LineEdit edit)
+    {
+        var normal = new StyleBoxFlat
+        {
+            BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.03f),
+            ContentMarginLeft = 10,
+            ContentMarginRight = 10,
+        };
+        normal.CornerRadiusTopLeft = 2; normal.CornerRadiusTopRight = 2;
+        normal.CornerRadiusBottomLeft = 2; normal.CornerRadiusBottomRight = 2;
+        normal.SetBorderWidthAll(1);
+        normal.BorderColor = _hairline;
+        var focus = (StyleBoxFlat)normal.Duplicate();
+        focus.BorderColor = _amber;
+        edit.AddThemeStyleboxOverride("normal", normal);
+        edit.AddThemeStyleboxOverride("focus", focus);
+        edit.AddThemeFontOverride("font", _sans);
+        edit.AddThemeColorOverride("font_color", _bone);
+        edit.AddThemeColorOverride("font_placeholder_color", _dusk);
+        edit.AddThemeColorOverride("caret_color", _amber);
+        edit.AddThemeColorOverride("selection_color", new Color(_amber.R, _amber.G, _amber.B, 0.35f));
+    }
+
+    private void StylePrimaryButton(Button b)
+    {
+        var normal = new StyleBoxFlat { BgColor = _amber, ContentMarginLeft = 18, ContentMarginRight = 18 };
+        normal.CornerRadiusTopLeft = 2; normal.CornerRadiusTopRight = 2;
+        normal.CornerRadiusBottomLeft = 2; normal.CornerRadiusBottomRight = 2;
+        var hover = (StyleBoxFlat)normal.Duplicate();
+        hover.BgColor = _teal;
+        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _bone };
+        focus.CornerRadiusTopLeft = 2; focus.CornerRadiusTopRight = 2;
+        focus.CornerRadiusBottomLeft = 2; focus.CornerRadiusBottomRight = 2;
+        focus.SetBorderWidthAll(2);
+        var disabled = (StyleBoxFlat)normal.Duplicate();
+        disabled.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.08f);
+        disabled.BorderColor = _hairline;
+        disabled.SetBorderWidthAll(1);
+        b.AddThemeStyleboxOverride("normal", normal);
+        b.AddThemeStyleboxOverride("hover", hover);
+        b.AddThemeStyleboxOverride("pressed", hover);
+        b.AddThemeStyleboxOverride("focus", focus);
+        b.AddThemeStyleboxOverride("disabled", disabled);
+        b.AddThemeColorOverride("font_color", _ink);
+        b.AddThemeColorOverride("font_hover_color", _bone);
+        b.AddThemeColorOverride("font_pressed_color", _bone);
+        b.AddThemeColorOverride("font_focus_color", _ink);
+        b.AddThemeColorOverride("font_disabled_color", _dusk);
+    }
+
+    private void StylePillButton(Button b, int fontSize = 15, int padding = 12)
+    {
+        var normal = new StyleBoxFlat
+        {
+            BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.03f),
+            ContentMarginLeft = padding,
+            ContentMarginRight = padding,
+        };
+        normal.CornerRadiusTopLeft = 2; normal.CornerRadiusTopRight = 2;
+        normal.CornerRadiusBottomLeft = 2; normal.CornerRadiusBottomRight = 2;
+        normal.SetBorderWidthAll(1);
+        normal.BorderColor = _hairline;
+        var hover = (StyleBoxFlat)normal.Duplicate();
+        hover.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.07f);
+        hover.BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.22f);
+        var pressed = (StyleBoxFlat)normal.Duplicate();
+        pressed.BgColor = _amber;
+        pressed.BorderColor = _amber;
+        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _bone };
+        focus.CornerRadiusTopLeft = 2; focus.CornerRadiusTopRight = 2;
+        focus.CornerRadiusBottomLeft = 2; focus.CornerRadiusBottomRight = 2;
+        focus.SetBorderWidthAll(2);
+        var disabled = (StyleBoxFlat)normal.Duplicate();
+        disabled.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.02f);
+        disabled.BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.08f);
+        b.AddThemeStyleboxOverride("normal", normal);
+        b.AddThemeStyleboxOverride("hover", hover);
+        b.AddThemeStyleboxOverride("pressed", pressed);
+        b.AddThemeStyleboxOverride("focus", focus);
+        b.AddThemeStyleboxOverride("disabled", disabled);
+        b.AddThemeFontOverride("font", _sans);
+        b.AddThemeFontSizeOverride("font_size", fontSize);
+        b.AddThemeColorOverride("font_color", _bone);
+        b.AddThemeColorOverride("font_hover_color", _bone);
+        b.AddThemeColorOverride("font_pressed_color", _ink);
+        b.AddThemeColorOverride("font_focus_color", _bone);
+        b.AddThemeColorOverride("font_disabled_color", _dusk);
+    }
+
+    private void StyleOutlineAmberButton(Button b)
+    {
+        var normal = new StyleBoxFlat
+        {
+            BgColor = new Color(_amber.R, _amber.G, _amber.B, 0f),
+            BorderColor = _amber,
+            ContentMarginLeft = 16,
+            ContentMarginRight = 16,
+        };
+        normal.SetBorderWidthAll(2);
+        normal.CornerRadiusTopLeft = 3; normal.CornerRadiusTopRight = 3;
+        normal.CornerRadiusBottomLeft = 3; normal.CornerRadiusBottomRight = 3;
+        var hover = (StyleBoxFlat)normal.Duplicate();
+        hover.BgColor = _amber;
+        var pressed = (StyleBoxFlat)normal.Duplicate();
+        pressed.BgColor = new Color(_amber.R, _amber.G, _amber.B, 0.8f);
+        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _bone };
+        focus.SetBorderWidthAll(2);
+        b.AddThemeStyleboxOverride("normal", normal);
+        b.AddThemeStyleboxOverride("hover", hover);
+        b.AddThemeStyleboxOverride("pressed", pressed);
+        b.AddThemeStyleboxOverride("focus", focus);
+        b.AddThemeFontOverride("font", _sans);
+        b.AddThemeFontSizeOverride("font_size", 12);
+        b.AddThemeColorOverride("font_color", _amber);
+        b.AddThemeColorOverride("font_hover_color", _ink);
+        b.AddThemeColorOverride("font_pressed_color", _ink);
+        b.AddThemeColorOverride("font_focus_color", _amber);
+    }
+
+    private void StyleGhostButton(Button b)
+    {
+        var empty = new StyleBoxEmpty();
+        var hover = new StyleBoxFlat { BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.06f) };
+        hover.CornerRadiusTopLeft = 3; hover.CornerRadiusTopRight = 3;
+        hover.CornerRadiusBottomLeft = 3; hover.CornerRadiusBottomRight = 3;
+        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _bone };
+        focus.SetBorderWidthAll(2);
+        b.AddThemeStyleboxOverride("normal", empty);
+        b.AddThemeStyleboxOverride("hover", hover);
+        b.AddThemeStyleboxOverride("pressed", hover);
+        b.AddThemeStyleboxOverride("focus", focus);
+        b.AddThemeFontOverride("font", _sans);
+        b.AddThemeFontSizeOverride("font_size", 12);
+        b.AddThemeColorOverride("font_color", new Color(_bone.R, _bone.G, _bone.B, 0.62f));
+        b.AddThemeColorOverride("font_hover_color", _bone);
+        b.AddThemeColorOverride("font_pressed_color", _bone);
+        b.AddThemeColorOverride("font_focus_color", _bone);
+    }
+}

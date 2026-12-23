@@ -1,0 +1,86 @@
+{
+  "AcousticGuitar": {
+    "plane": 0.084,
+    "nut": 0.585,
+    "body": 0.04,
+    "span": 0.03
+  },
+  "ElectricGuitar": {
+    "plane": 0.047,
+    "nut": 0.6,
+    "body": 0.15,
+    "span": 0.0275
+  },
+  "ElectricGuitarArrow": {
+    "plane": 0.047,
+    "nut": 0.6,
+    "body": 0.16,
+    "span": 0.0275
+  },
+  "ElectricGuitarCarved": {
+    "plane": 0.047,
+    "nut": 0.6,
+    "body": 0.16,
+    "span": 0.0275
+  },
+  "ElectricGuitarWedge": {
+    "plane": 0.047,
+    "nut": 0.6,
+    "body": 0.16,
+    "span": 0.0275
+  },
+  "ElectricGuitarSlab": {
+    "plane": 0.047,
+    "nut": 0.6,
+    "body": 0.16,
+    "span": 0.0275
+  },
+  "ElectricGuitarReverse": {
+    "plane": 0.047,
+    "nut": 0.6,
+    "body": 0.16,
+    "span": 0.0275
+  },
+  "ElectricGuitarSemiHollow": {
+    "plane": 0.047,
+    "nut": 0.6,
+    "body": 0.16,
+    "span": 0.0275
+  },
+  "ElectricBass": {
+    "plane": 0.052,
+    "nut": 0.7,
+    "body": 0.13,
+    "span": 0.03
+  },
+  "ElectricBassCompact": {
+    "plane": 0.052,
+    "nut": 0.7,
+    "body": 0.13,
+    "span": 0.03
+  },
+  "ElectricBassReverse": {
+    "plane": 0.052,
+    "nut": 0.7,
+    "body": 0.13,
+    "span": 0.03
+  },
+  "ElectricBassWedge": {
+    "plane": 0.052,
+    "nut": 0.7,
+    "body": 0.13,
+    "span": 0.03
+  },
+  "ElectricBassOffset": {
+    "plane": 0.052,
+    "nut": 0.7,
+    "body": 0.13,
+    "span": 0.03
+  },
+  "ElectricBassSemiHollow": {
+    "plane": 0.052,
+    "nut": 0.7,
+    "body": 0.13,
+    "span": 0.03
+  }
+}
