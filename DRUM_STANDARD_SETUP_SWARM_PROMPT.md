@@ -23,7 +23,9 @@ Use exactly this division of labor:
 2. **Drum scout, read-only:** inspect drum posing, contact math, and baseline captures. Return concrete defects and the smallest recommended corrections, with method names.
 3. **Independent reviewer, read-only:** after implementation, inspect the diff and independently check the build and visual/numeric evidence.
 
-Run the drum scout in parallel with the guitar scout (if guitar work is also pending). Do not let multiple agents edit `InstrumentPerformance.cs`; it is a shared file and concurrent patches will conflict.
+Do not let multiple agents edit `InstrumentPerformance.cs`; it is a shared file and concurrent patches will conflict.
+
+Do not edit the deleted GUITAR_DRUM_SWARM_PROMPT.md or restore it.
 
 ## 3. Read before changing anything
 
@@ -89,7 +91,7 @@ The existing matched grip is already good — the prompt must REQUIRE that grip 
 |------------------|----------------|------------------|---------------------------|
 | Snare            | +X             | —                | left hand / center-left   |
 | Hi-hat           | +X             | LEFT foot        | right hand crossed over   |
-| Floor tom        | −X             | —                | fills right-to-left       |
+| Floor tom        | −X             | —                | fills left-to-right across kit |
 | Kick pedal       | −X             | RIGHT ankle      | right foot operates kick  |
 | Hi-hat pedal     | +X             | LEFT ankle       | left foot on hat pedal    |
 
@@ -103,7 +105,41 @@ Drums only — never edit/regenerate guitar, bass, singer, keyboard, DJ, mics, v
 - `scripts/InstrumentPerformance.cs` (drum section only; `AimStick` grip mechanics untouchable, strike targets allowed)
 - `tools/PoseCapture.cs` (drum-only)
 
-Keep the shared-worktree safety instruction verbatim block, the no-commit/no-push rules, the swarm wave structure (3 read-only scouts → 1 implementation owner → fresh reviewer + fresh critic), the coordinate contract, the `ba --session drum-config script --root . blender/build_instruments.js --params '{"which":"drums"}'` regen command, the `dotnet build ChangeOfVenue.csproj` + drum-only CAP_MATRIX capture commands, and the completion-report requirements — adapted where they referenced old-side assignments.
+### (a) Shared-worktree safety instruction verbatim block
+
+> You are a subagent sharing a worktree with other agents. The only files you may modify are those explicitly listed in your scope. Do not git commit, git push, git checkout, git stash, or any other git command. Any non-drum edit is a failure requiring orchestrator review.
+
+Prohibited git commands: commit, push, checkout, stash, branch, merge. All git operations require orchestrator approval. Violation of these rules automatic failure.
+
+### (b) Swarm wave structure
+
+3 read-only scouts (kit geometry / rig and motion / validation) → 1 implementation owner → fresh reviewer then fresh critic.
+
+Scouts inspect and report only; no edits. The implementation owner applies fixes. The fresh reviewer inspects the diff before critic review. Concrete inspection bullets adapted to the NEW drum layout:
+
+- Kit geometry scout: verify drum positions, signs, and spacing match the standard right-handed setup
+- Rig and motion scout: verify animation playback, hand/foot assignments, and stroke/fill patterns
+- Validation scout: verify numeric constraints, contact errors, and temporal alignment
+
+### (c) Drum regen command block
+
+ba --session drum-config script --root . blender/build_instruments.js --params '{"which":"drums"}'
+
+Never run the generator for another which value. The `which` parameter must remain `"drums"` — changing it to any other value (e.g., `"guitar"`) is prohibited without explicit orchestrator re-scope.
+
+### (d) Verification commands
+
+dotnet build ChangeOfVenue.csproj
+
+CAP_MATRIX=1 CAP_ONLY=drums godot-mono --path . tools/PoseCapture.tscn
+
+plus CAP_KIND=4 / CAP_ONLY=bodies / CAP_ONLY=outfits / CAP_ONLY=arm / CAP_ONLY=armseq CAP_T0=5.90 CAP_N=10
+
+Do not invoke the full matrix or guitar-only checks.
+
+### (e) Coordinate contract paragraph
+
+Godot X signs: +X = right, −X = left from drummer's perspective. Godot Z = forward (drummer faces +Z). Blender≠Godot axis conversion: snare Blender y=−0.48 maps to Godot z≈+0.47. All position signs must be verified against the actual GLB rather than guessed.
 
 ## 7. Strict visual review (emphasize)
 
