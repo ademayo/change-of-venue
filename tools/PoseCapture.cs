@@ -124,18 +124,20 @@ public partial class PoseCapture : Node3D
         {
             // Fixed cameras in performer space: framing does not follow the
             // hands, so it cannot hide contact or grip gaps.
-            if (W("kit_front")) await Shot($"{tag}_kit_front", root + new Vector3(0f, 1.45f, 2.30f), root + new Vector3(0.02f, 0.92f, 0.10f), 38f);
-            if (W("kit_side")) await Shot($"{tag}_kit_side", root + new Vector3(2.05f, 1.35f, 0.45f), root + new Vector3(0.05f, 0.82f, 0.20f), 38f);
-            if (W("kit_top")) await Shot($"{tag}_kit_top", root + new Vector3(0.08f, 2.45f, 0.45f), root + new Vector3(0.08f, 0.78f, 0.26f), 40f);
-            if (W("feet_front")) await Shot($"{tag}_feet_front", root + new Vector3(0.80f, 0.50f, 0.20f), root + new Vector3(-0.10f, 0.12f, 0.30f), 40f);
-            if (W("pedal_side")) await Shot($"{tag}_pedal_side", root + new Vector3(-0.98f, 0.34f, 0.42f), root + new Vector3(-0.14f, 0.12f, 0.32f), 40f);
-            if (W("hands_front")) await Shot($"{tag}_hands_front", root + new Vector3(0.05f, 1.30f, 1.20f), root + new Vector3(0.02f, 0.86f, 0.30f), 40f);
-            if (W("hands_top")) await Shot($"{tag}_hands_top", root + new Vector3(0.03f, 2.25f, 0.38f), root + new Vector3(0.03f, 0.78f, 0.28f), 42f);
-            if (W("hand_L")) await Shot($"{tag}_hand_L", root + new Vector3(0.72f, 1.02f, 0.88f), root + new Vector3(0.37f, 0.76f, 0.31f), 30f);
-            if (W("hand_R")) await Shot($"{tag}_hand_R", root + new Vector3(-0.68f, 1.12f, 0.90f), root + new Vector3(-0.32f, 0.93f, 0.38f), 30f);
-            if (W("hand_L_fill")) await Shot($"{tag}_hand_L_fill", root + new Vector3(0.95f, 1.10f, 0.62f), root + new Vector3(0.53f, 0.76f, 0.13f), 32f);
-            if (W("grip_L")) await Shot($"{tag}_grip_L", root + new Vector3(0.58f, 0.94f, 0.62f), root + new Vector3(0.35f, 0.78f, 0.30f), 26f);
-            if (W("grip_R")) await Shot($"{tag}_grip_R", root + new Vector3(-0.55f, 1.08f, 0.66f), root + new Vector3(-0.31f, 0.92f, 0.36f), 26f);
+            if (W("kit_front")) await Shot($"{tag}_kit_front", root + new Vector3(0f, 1.62f, 2.15f), root + new Vector3(0.05f, 0.80f, 0.22f), 38f);
+            if (W("kit_side")) await Shot($"{tag}_kit_side", root + new Vector3(2.05f, 1.35f, 0.45f), root + new Vector3(0.15f, 0.82f, 0.22f), 38f);
+            if (W("kit_top")) await Shot($"{tag}_kit_top", root + new Vector3(0.08f, 2.45f, 0.45f), root + new Vector3(0.05f, 0.78f, 0.22f), 40f);
+            if (W("feet_front")) await Shot($"{tag}_feet_front", root + new Vector3(0.85f, 0.55f, 0.25f), root + new Vector3(0.15f, 0.10f, 0.30f), 40f);
+            if (W("pedal_side")) await Shot($"{tag}_pedal_side", root + new Vector3(-0.98f, 0.34f, 0.42f), root + new Vector3(0.05f, 0.12f, 0.30f), 40f);
+            if (W("feet_top")) await Shot($"{tag}_feet_top", root + new Vector3(0.10f, 1.30f, 1.10f), root + new Vector3(0.15f, 0.05f, 0.28f), 45f);
+            if (W("hands_front")) await Shot($"{tag}_hands_front", root + new Vector3(0.05f, 1.30f, 1.20f), root + new Vector3(0.18f, 0.86f, 0.32f), 40f);
+            if (W("hands_top")) await Shot($"{tag}_hands_top", root + new Vector3(0.10f, 2.25f, 0.38f), root + new Vector3(0.15f, 0.80f, 0.28f), 42f);
+            if (W("both_hands")) await Shot($"{tag}_both_hands", root + new Vector3(0.00f, 1.15f, 1.00f), root + new Vector3(0.16f, 0.84f, 0.28f), 42f);
+            if (W("hand_L")) await Shot($"{tag}_hand_L", root + new Vector3(0.02f, 1.32f, 0.98f), root + new Vector3(0.12f, 0.77f, 0.33f), 30f);
+            if (W("hand_R")) await Shot($"{tag}_hand_R", root + new Vector3(0.54f, 1.18f, 0.98f), root + new Vector3(0.30f, 0.88f, 0.43f), 30f);
+            if (W("hand_L_fill")) await Shot($"{tag}_hand_L_fill", root + new Vector3(0.55f, 1.30f, 1.20f), root + new Vector3(-0.10f, 0.80f, 0.20f), 32f);
+            if (W("grip_L")) await Shot($"{tag}_grip_L", root + new Vector3(0.34f, 0.96f, 0.70f), root + new Vector3(0.13f, 0.78f, 0.30f), 26f);
+            if (W("grip_R")) await Shot($"{tag}_grip_R", root + new Vector3(0.56f, 1.12f, 0.76f), root + new Vector3(0.29f, 0.92f, 0.38f), 26f);
             if (W("side")) await Shot($"{tag}_side", root + new Vector3(1.90f, 1.30f, 0.35f), root + new Vector3(0.04f, 0.82f, 0.22f), 38f);
             // Fixed arm/shoulder/cloth views: framing is constant across the
             // cycle so a shoulder or elbow defect cannot hide behind the camera.
@@ -439,7 +441,7 @@ public partial class PoseCapture : Node3D
         int n = 0;
         foreach (Vector3 p in ks.BlackVerts)
         {
-            if (p.X >= -0.28f || p.Z <= 0.2f || p.Z >= 0.6f || p.Y <= 0.023f || p.Y >= 0.05f) continue;
+            if (p.X <= 0.25f || p.Z <= 0.15f || p.Z >= 0.6f || p.Y <= 0.023f || p.Y >= 0.05f) continue;
             min = min.Min(p);
             max = max.Max(p);
             n++;
@@ -454,7 +456,7 @@ public partial class PoseCapture : Node3D
         int n = 0;
         foreach (Vector3 p in ks.BlackVerts)
         {
-            if (p.X >= -0.25f || p.Y <= 0.06f) continue;
+            if (p.X <= 0.25f || p.Y <= 0.06f) continue;
             min = min.Min(p);
             max = max.Max(p);
             n++;
@@ -616,10 +618,14 @@ public partial class PoseCapture : Node3D
         var s = new FootSample { RightPlateDist = float.MaxValue };
         if (!data.Valid) return s;
         SkinShoes(sk, rootInv, data, xf);
+        // After the layout change the LEFT foot (+X) rides the static hi-hat
+        // board and the RIGHT foot (-X) rides the moving kick board. The r*/l*
+        // fields below are therefore hi-hat-board / kick-board measurements,
+        // not right-foot / left-foot measurements.
         float rMinY = float.MaxValue, rBoardMinY = float.MaxValue;
         for (int v = 0; v < data.Rest.Length; v++)
         {
-            if (data.Rest[v].X >= 0f) continue;
+            if (data.Rest[v].X <= 0f) continue;
             Vector3 p = data.Skinned[v];
             rMinY = Mathf.Min(rMinY, p.Y);
             if (InFootprint(p, rBoardMin, rBoardMax)) rBoardMinY = Mathf.Min(rBoardMinY, p.Y);
@@ -632,7 +638,7 @@ public partial class PoseCapture : Node3D
         float plateDist = float.MaxValue;
         for (int v = 0; v < data.Rest.Length; v++)
         {
-            if (data.Rest[v].X >= 0f) continue;
+            if (data.Rest[v].X <= 0f) continue;
             Vector3 p = data.Skinned[v];
             rMinX = Mathf.Min(rMinX, p.X); rMaxX = Mathf.Max(rMaxX, p.X);
             rMinZ = Mathf.Min(rMinZ, p.Z); rMaxZ = Mathf.Max(rMaxZ, p.Z);
@@ -647,7 +653,7 @@ public partial class PoseCapture : Node3D
         float lMinY = float.MaxValue, lBoardMinY = float.MaxValue;
         for (int v = 0; v < data.Rest.Length; v++)
         {
-            if (data.Rest[v].X <= 0f) continue;
+            if (data.Rest[v].X >= 0f) continue;
             Vector3 p = kickPedalInvPerf * data.Skinned[v];
             lMinY = Mathf.Min(lMinY, p.Y);
             if (InFootprint(p, lBoardMin, lBoardMax)) lBoardMinY = Mathf.Min(lBoardMinY, p.Y);
@@ -659,7 +665,7 @@ public partial class PoseCapture : Node3D
         int lN = 0;
         for (int v = 0; v < data.Rest.Length; v++)
         {
-            if (data.Rest[v].X <= 0f) continue;
+            if (data.Rest[v].X >= 0f) continue;
             Vector3 p = kickPedalInvPerf * data.Skinned[v];
             lMinX = Mathf.Min(lMinX, p.X); lMaxX = Mathf.Max(lMaxX, p.X);
             lMinZ = Mathf.Min(lMinZ, p.Z); lMaxZ = Mathf.Max(lMaxZ, p.Z);
@@ -1253,17 +1259,8 @@ public partial class PoseCapture : Node3D
         await Drop(a);
     }
 
-    private static readonly float[] ExpLeftTimes =
-    {
-        0.50f, 1.50f, 2.50f, 3.50f, 4.50f, 5.50f, 5.75f, 6.00f, 6.25f, 6.50f,
-        6.75f, 7.00f, 7.25f, 7.50f, 7.75f, 8.00f, 8.50f, 9.50f, 10.50f, 11.50f,
-    };
-    private static readonly bool[] ExpLeftFloor =
-    {
-        false, false, false, false, false, false, true, false, true, false,
-        true, false, true, false, true, false, false, false, false, false,
-    };
-
+    // Stroke schedules live in InstrumentPerformance so the rig and the
+    // validation rig cannot drift apart.
     private static float SmoothStep01(float u)
     {
         u = Mathf.Clamp(u, 0f, 1f);
@@ -1356,17 +1353,18 @@ public partial class PoseCapture : Node3D
         bool batterOk = DrumBatterHead(ks, out float faceZ, out Vector3 bCenter, out int bTris);
         bool kpOk = NodeMeshBoundsLocal(a, "KickPedal", out Vector3 kpMin, out Vector3 kpMax);
         bool kbOk = NodeMeshBoundsLocal(a, "KickBeater", out Vector3 kbMin, out Vector3 kbMax);
-        bool signs = InstrumentPerformance.DrumSnareHit.X > 0.10f
-            && InstrumentPerformance.DrumFloorHit.X > 0.10f
-            && InstrumentPerformance.DrumHatHit.X < -0.10f
-            && (kpMin.X + kpMax.X) * 0.5f > 0.05f
-            && (bMin.X + bMax.X) * 0.5f < -0.25f
+        bool signs = InstrumentPerformance.DrumSnareHit.X > 0.05f
+            && InstrumentPerformance.DrumRackHit.X > -0.05f
+            && InstrumentPerformance.DrumFloorHit.X < -0.10f
+            && InstrumentPerformance.DrumHatHit.X > 0.10f
+            && (kpMin.X + kpMax.X) * 0.5f < -0.05f
+            && (bMin.X + bMax.X) * 0.5f > 0.25f
             && Mathf.Abs(bCenter.X) <= 0.03f;
         Check("drum.layout.surfaces", sOk && fOk && hOk && sErr <= 0.002f && fErr <= 0.002f && hErr <= 0.002f,
             $"snare y={sY:0.0000} err={sErr * 1000f:0.0}mm verts={sVerts} floor y={fY:0.0000} err={fErr * 1000f:0.0}mm verts={fVerts} "
             + $"hat y={hY:0.0000} err={hErr * 1000f:0.0}mm verts={hVerts} tipR={tipR * 1000f:0.0}mm");
         Check("drum.layout.sides", ks.Valid && boardOk && plateOk && batterOk && kpOk && kbOk && signs,
-            $"snareX={InstrumentPerformance.DrumSnareHit.X:0.00} floorX={InstrumentPerformance.DrumFloorHit.X:0.00} hatX={InstrumentPerformance.DrumHatHit.X:0.00} "
+            $"snareX={InstrumentPerformance.DrumSnareHit.X:0.00} rackX={InstrumentPerformance.DrumRackHit.X:0.00} floorX={InstrumentPerformance.DrumFloorHit.X:0.00} hatX={InstrumentPerformance.DrumHatHit.X:0.00} "
             + $"kickPedalX=[{kpMin.X:0.000},{kpMax.X:0.000}] kickPedalZ=[{kpMin.Z:0.000},{kpMax.Z:0.000}] "
             + $"kickBeaterX=[{kbMin.X:0.000},{kbMax.X:0.000}] kickBeaterZ=[{kbMin.Z:0.000},{kbMax.Z:0.000}] "
             + $"hhBoardX=[{bMin.X:0.000},{bMax.X:0.000}] hhBoardZ=[{bMin.Z:0.000},{bMax.Z:0.000}] hhPlateZ=[{pMin.Z:0.000},{pMax.Z:0.000}] "
@@ -1434,6 +1432,7 @@ public partial class PoseCapture : Node3D
         float maxOppose = -9f, maxPinch = 0f, maxFlex = 0f;
         float maxPalmY = -9f, maxButtF = -9f, minButtTRatio = 9f, maxElbowRise = -9f;
         bool allVisible = true;
+        string gripWorst = "", flexWorst = "";
 
         // ---- drum feet / pedals / knees setup ----
         Skeleton3D? drumSk = armSk;
@@ -1593,9 +1592,9 @@ public partial class PoseCapture : Node3D
                     maxFinger = Mathf.Max(maxFinger, maxF);
                     minThumb = Mathf.Min(minThumb, gm.Thumb);
                     maxThumb = Mathf.Max(maxThumb, gm.Thumb);
-                    maxOppose = Mathf.Max(maxOppose, gm.OpposeDot);
+                    if (gm.OpposeDot > maxOppose) { maxOppose = gm.OpposeDot; gripWorst = $"{side} t={i / 120f:0.000}"; }
                     maxPinch = Mathf.Max(maxPinch, Mathf.Max(gm.IndexGripGap, gm.ThumbGripGap));
-                    maxFlex = Mathf.Max(maxFlex, gm.WristFlex);
+                    if (gm.WristFlex > maxFlex) { maxFlex = gm.WristFlex; flexWorst = $"{side} t={i / 120f:0.000}"; }
                     maxPalmY = Mathf.Max(maxPalmY, gm.PalmWorld.Y);
                     maxButtF = Mathf.Max(maxButtF, gm.ButtHand.X / Mathf.Max(gm.HandLen, 1e-4f));
                     minButtTRatio = Mathf.Min(minButtTRatio, Mathf.Abs(gm.ButtHand.Z) / Mathf.Max(gm.HandWidth, 1e-4f));
@@ -1642,39 +1641,40 @@ public partial class PoseCapture : Node3D
                 }
                 if (i < 1440)
                 {
+                    // RIGHT foot drives the kick; LEFT foot presses the hi-hat.
                     if (i % 60 == 0)
                     {
                         kickPeakCount++;
-                        kickPeakAnkleYMax = Mathf.Max(kickPeakAnkleYMax, footL.Y);
+                        kickPeakAnkleYMax = Mathf.Max(kickPeakAnkleYMax, footR.Y);
                         kickPeakPedalTravelMin = Mathf.Min(kickPeakPedalTravelMin, travel);
                         kickPeakBeaterZMin = Mathf.Min(kickPeakBeaterZMin, beaterZ);
-                        kickPeakFootRotMin = Mathf.Min(kickPeakFootRotMin, rotL);
+                        kickPeakFootRotMin = Mathf.Min(kickPeakFootRotMin, rotR);
                     }
                     else if (i % 60 == 30)
                     {
                         kickTroughCount++;
-                        kickTroughAnkleYMin = Mathf.Min(kickTroughAnkleYMin, footL.Y);
+                        kickTroughAnkleYMin = Mathf.Min(kickTroughAnkleYMin, footR.Y);
                         kickTroughPedalTravelMax = Mathf.Max(kickTroughPedalTravelMax, travel);
                         kickTroughBeaterZMax = Mathf.Max(kickTroughBeaterZMax, beaterZ);
-                        kickTroughFootRotMax = Mathf.Max(kickTroughFootRotMax, rotL);
+                        kickTroughFootRotMax = Mathf.Max(kickTroughFootRotMax, rotR);
                     }
                     if (i % 120 == 60)
                     {
                         hhPeakCount++;
-                        hhPeakAnkleYMin = Mathf.Min(hhPeakAnkleYMin, footR.Y);
-                        hhPeakFootRotMin = Mathf.Min(hhPeakFootRotMin, rotR);
+                        hhPeakAnkleYMin = Mathf.Min(hhPeakAnkleYMin, footL.Y);
+                        hhPeakFootRotMin = Mathf.Min(hhPeakFootRotMin, rotL);
                     }
                     else if (i % 120 == 0)
                     {
                         hhTroughCount++;
-                        hhTroughAnkleYMax = Mathf.Max(hhTroughAnkleYMax, footR.Y);
-                        hhTroughFootRotMax = Mathf.Max(hhTroughFootRotMax, rotR);
-                        hhKickPeakAnkleYMax = Mathf.Max(hhKickPeakAnkleYMax, footR.Y);
+                        hhTroughAnkleYMax = Mathf.Max(hhTroughAnkleYMax, footL.Y);
+                        hhTroughFootRotMax = Mathf.Max(hhTroughFootRotMax, rotL);
+                        hhKickPeakAnkleYMax = Mathf.Max(hhKickPeakAnkleYMax, footL.Y);
                     }
                     else if (i % 120 == 30 || i % 120 == 90)
                     {
                         hhMidCount++;
-                        hhMidAnkleYMin = Mathf.Min(hhMidAnkleYMin, footR.Y);
+                        hhMidAnkleYMin = Mathf.Min(hhMidAnkleYMin, footL.Y);
                     }
                 }
                 if (i % 30 == 0 && bThighL >= 0 && bShinL >= 0 && bFootL >= 0 && bThighR >= 0 && bShinR >= 0 && bFootR >= 0)
@@ -1700,9 +1700,9 @@ public partial class PoseCapture : Node3D
                             {
                                 Vector3 p = p0.Lerp(p1, q / 10f);
                                 float sn = Mathf.Min(
-                                    VerticalCylinderClear(p, 0.30f, 0.48f, 0.178f, 0.5305f, 0.68f),
-                                    VerticalCylinderClear(p, 0.30f, 0.48f, 0.09f, 0.515f, 0.535f)) - DrumLegRadius;
-                                float ft = VerticalCylinderClear(p, 0.60f, 0.02f, 0.203f, 0.22f, 0.60f) - DrumLegRadius;
+                                    VerticalCylinderClear(p, 0.10f, 0.38f, 0.178f, 0.5805f, 0.721f),
+                                    VerticalCylinderClear(p, 0.10f, 0.38f, 0.09f, 0.565f, 0.585f)) - DrumLegRadius;
+                                float ft = VerticalCylinderClear(p, -0.60f, 0.02f, 0.203f, 0.22f, 0.601f) - DrumLegRadius;
                                 float kk = KickDrumClear(p) - DrumLegRadius;
                                 snareClearMin = Mathf.Min(snareClearMin, sn);
                                 floorTomClearMin = Mathf.Min(floorTomClearMin, ft);
@@ -1775,160 +1775,139 @@ public partial class PoseCapture : Node3D
             minFinger >= 0.010f && maxFinger <= 0.026f && minThumb >= 0.010f && maxThumb <= 0.026f
             && maxOppose <= -0.25f && maxPinch <= 0.030f,
             $"fingers=[{minFinger * 1000f:0.0},{maxFinger * 1000f:0.0}]mm thumb=[{minThumb * 1000f:0.0},{maxThumb * 1000f:0.0}]mm "
-            + $"opposeDot={maxOppose:0.00} gripToPinch={maxPinch * 1000f:0.0}mm");
+            + $"opposeDot={maxOppose:0.00} gripToPinch={maxPinch * 1000f:0.0}mm worstOppose={gripWorst}");
         Check($"{label}.grip_butt_protrusion",
             maxButtF <= -0.03f && minButtTRatio >= 0.65f,
             $"buttF={maxButtF:0.00}*handLen buttT={minButtTRatio:0.00}*handWidth");
         Check($"{label}.anatomy_range",
             maxFlex <= 65f && maxPalmY <= -0.20f && maxElbowRise <= 0.04f,
-            $"wristFlexMax={maxFlex:0.0}deg palmMaxY={maxPalmY:0.00} elbowAboveShoulderMax={maxElbowRise:0.000}m");
+            $"wristFlexMax={maxFlex:0.0}deg palmMaxY={maxPalmY:0.00} elbowAboveShoulderMax={maxElbowRise:0.000}m worstFlex={flexWorst}");
 
         // ---- authored contacts against actual mesh surfaces ----
+        // Both hands use the schedules exposed by InstrumentPerformance, so the
+        // snare/rack/floor/hat contacts are checked at the authored times only.
         float maxContactErr = 0f, maxSurfaceErr = 0f, maxContactPen = 0f;
         int contactFails = 0;
         int usedMin = 999;
         float maxNearest = 0f;
-        for (var k = 0; k < ExpLeftTimes.Length; k++)
+        void CheckContacts(float[] times, int[] targets, Vector3[] tips)
         {
-            int fi = Mathf.RoundToInt(ExpLeftTimes[k] * 120f) % 1440;
-            Vector3 target = ExpLeftFloor[k] ? InstrumentPerformance.DrumFloorHit : InstrumentPerformance.DrumSnareHit;
-            float err = tipL[fi].DistanceTo(target);
-            maxContactErr = Mathf.Max(maxContactErr, err);
-            bool ok = DrumSurfaceY(a, target, false, out float sy, out int used, out float nearest);
-            Vector3 expected = new(target.X, sy + 0.0052f, target.Z);
-            float serr = tipL[fi].DistanceTo(expected);
-            float pen = Mathf.Max(0f, sy + 0.0052f - tipL[fi].Y);
-            maxSurfaceErr = Mathf.Max(maxSurfaceErr, serr);
-            maxContactPen = Mathf.Max(maxContactPen, pen);
-            usedMin = Mathf.Min(usedMin, used);
-            maxNearest = Mathf.Max(maxNearest, nearest);
-            if (!ok || used < 1 || serr > 0.005f || pen > 0.0015f) contactFails++;
-            if (err > 0.005f) contactFails++;
+            for (var k = 0; k < times.Length; k++)
+            {
+                int fi = Mathf.RoundToInt(times[k] * 120f) % 1440;
+                Vector3 target = InstrumentPerformance.DrumHit(targets[k]);
+                float err = tips[fi].DistanceTo(target);
+                maxContactErr = Mathf.Max(maxContactErr, err);
+                bool ok = DrumSurfaceY(a, target, targets[k] == 3, out float sy, out int used, out float nearest);
+                Vector3 expected = new(target.X, sy + 0.0052f, target.Z);
+                float serr = tips[fi].DistanceTo(expected);
+                float pen = Mathf.Max(0f, sy + 0.0052f - tips[fi].Y);
+                maxSurfaceErr = Mathf.Max(maxSurfaceErr, serr);
+                maxContactPen = Mathf.Max(maxContactPen, pen);
+                usedMin = Mathf.Min(usedMin, used);
+                maxNearest = Mathf.Max(maxNearest, nearest);
+                if (!ok || used < 1 || serr > 0.005f || pen > 0.0015f) contactFails++;
+                if (err > 0.005f) contactFails++;
+            }
         }
-        for (var k = 0; k < 48; k++)
-        {
-            int fi = Mathf.RoundToInt(k * 0.25f * 120f) % 1440;
-            Vector3 target = InstrumentPerformance.DrumHatHit;
-            float err = tipR[fi].DistanceTo(target);
-            maxContactErr = Mathf.Max(maxContactErr, err);
-            bool ok = DrumSurfaceY(a, target, true, out float sy, out int used, out float nearest);
-            Vector3 expected = new(target.X, sy + 0.0052f, target.Z);
-            float serr = tipR[fi].DistanceTo(expected);
-            float pen = Mathf.Max(0f, sy + 0.0052f - tipR[fi].Y);
-            maxSurfaceErr = Mathf.Max(maxSurfaceErr, serr);
-            maxContactPen = Mathf.Max(maxContactPen, pen);
-            usedMin = Mathf.Min(usedMin, used);
-            maxNearest = Mathf.Max(maxNearest, nearest);
-            if (!ok || used < 1 || serr > 0.005f || pen > 0.0015f) contactFails++;
-            if (err > 0.005f) contactFails++;
-        }
+        CheckContacts(InstrumentPerformance.DrumLeftTimes, InstrumentPerformance.DrumLeftTargets, tipL);
+        CheckContacts(InstrumentPerformance.DrumRightTimes, InstrumentPerformance.DrumRightTargets, tipR);
+        // Independent anchors for the hand-to-surface contract: the schedules
+        // are shared with the rig, so assert the two fixed groove contacts here.
+        int anchorL = Mathf.RoundToInt(0.50f * 120f), anchorR = Mathf.RoundToInt(1.00f * 120f);
+        float anchorErr = Mathf.Max(tipL[anchorL].DistanceTo(InstrumentPerformance.DrumSnareHit),
+            tipR[anchorR].DistanceTo(InstrumentPerformance.DrumHatHit));
+        Check($"{label}.hand_targets",
+            anchorErr <= 0.005f && InstrumentPerformance.DrumLeftTargets[0] == 0
+            && InstrumentPerformance.DrumRightTargets[0] == 3,
+            $"leftSnare+rightHatErr={anchorErr * 1000f:0.0}mm");
         Check($"{label}.contacts", contactFails == 0 && maxContactErr <= 0.005f,
             $"fails={contactFails} maxTipErr={maxContactErr * 1000f:0.0}mm maxSurfaceErr={maxSurfaceErr * 1000f:0.0}mm "
             + $"maxPen={maxContactPen * 1000f:0.0}mm verts={usedMin} nearest={maxNearest * 1000f:0.0}mm");
 
         // ---- lift / rebound / approach / pivot per stroke ----
+        // Schedule-driven: one pass per hand, so hat eighths, snare backbeats and
+        // the alternating cross-kit fill are all checked with the same rules.
         float minRebound = 9f, minPreLift = 9f, minApproach = 9f, minRecovery = 9f;
-        float minLeftPeak = 9f, maxLeftPeak = 0f, minFillArc = 9f, maxFillArc = 0f;
-        float maxPivotRatio = 0f, minPivotAngle = 90f;
-        int strokeFails = 0;
-        int nL = ExpLeftTimes.Length;
-        for (var k = 0; k < nL; k++)
-        {
-            float t0 = ExpLeftTimes[k];
-            int k1 = (k + 1) % nL;
-            float t1 = k == nL - 1 ? ExpLeftTimes[0] + InstrumentPerformance.DrumPeriod : ExpLeftTimes[k1];
-            int i0 = Mathf.RoundToInt(t0 * 120f);
-            int dur = Mathf.RoundToInt((t1 - t0) * 120f);
-            bool floorA = ExpLeftFloor[k], floorB = ExpLeftFloor[k1];
-            Vector3 cA = floorA ? InstrumentPerformance.DrumFloorHit : InstrumentPerformance.DrumSnareHit;
-            Vector3 cB = floorB ? InstrumentPerformance.DrumFloorHit : InstrumentPerformance.DrumSnareHit;
-            bool same = floorA == floorB;
-            int jPeak = 0;
-            float peakMetric = -9f;
-            for (var j = 0; j <= dur; j++)
-            {
-                Vector3 tip = tipL[(i0 + j) % 1440];
-                float metric = same
-                    ? tip.Y - cA.Y
-                    : tip.Y - Mathf.Lerp(cA.Y, cB.Y, SmoothStep01(j / (float)dur));
-                if (metric > peakMetric) { peakMetric = metric; jPeak = j; }
-            }
-            float rebound = tipL[(i0 + 3) % 1440].Y - cA.Y;
-            float preLift = tipL[(i0 + dur - 3) % 1440].Y - cB.Y;
-            float approach = tipL[(i0 + dur - 4) % 1440].Y - tipL[(i0 + dur - 1) % 1440].Y;
-            int jr = Mathf.RoundToInt(0.85f * dur);
-            Vector3 recTip = tipL[(i0 + jr) % 1440];
-            float recovery = same
-                ? recTip.Y - cA.Y
-                : recTip.Y - Mathf.Lerp(cA.Y, cB.Y, SmoothStep01(jr / (float)dur));
-            minRebound = Mathf.Min(minRebound, rebound);
-            minPreLift = Mathf.Min(minPreLift, preLift);
-            minApproach = Mathf.Min(minApproach, approach);
-            minRecovery = Mathf.Min(minRecovery, recovery);
-            if (rebound < 0.004f || preLift < 0.003f || approach < 0.0015f || recovery < 0.002f) strokeFails++;
-            if (same)
-            {
-                minLeftPeak = Mathf.Min(minLeftPeak, peakMetric);
-                maxLeftPeak = Mathf.Max(maxLeftPeak, peakMetric);
-                if (peakMetric < 0.075f || peakMetric > 0.16f) strokeFails++;
-                int fi0 = i0 % 1440, fiP = (i0 + jPeak) % 1440;
-                float tipLift = tipL[fiP].Y - tipL[fi0].Y;
-                float gripLift = gripL[fiP].Y - gripL[fi0].Y;
-                if (tipLift > 0.002f) maxPivotRatio = Mathf.Max(maxPivotRatio, gripLift / tipLift);
-                float ang = Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(dirL[fi0].Dot(dirL[fiP]), -1f, 1f)));
-                minPivotAngle = Mathf.Min(minPivotAngle, ang);
-            }
-            else
-            {
-                minFillArc = Mathf.Min(minFillArc, peakMetric);
-                maxFillArc = Mathf.Max(maxFillArc, peakMetric);
-                if (peakMetric < 0.070f || peakMetric > 0.16f) strokeFails++;
-            }
-        }
+        float minSamePeak = 9f, maxSamePeak = 0f, minArcPeak = 9f, maxArcPeak = 0f;
+        float maxPivotRatio = 0f, minPivotAngle = 90f, minRightPivotAngle = 90f;
         float accentPeakSum = 0f, normalPeakSum = 0f;
         int accentCount = 0, normalCount = 0;
-        float minRightPivotAngle = 90f;
-        for (var k = 0; k < 48; k++)
+        int strokeFails = 0;
+
+        void EvalStrokeCycle(float[] times, int[] targets, Vector3[] tips, Vector3[] grips, Vector3[] dirs, bool right)
         {
-            int i0 = k * 30;
-            int dur = 30;
-            bool accent = (k & 1) == 0;
-            float y0 = tipR[i0].Y;
-            int jPeak = 0;
-            float peakMetric = -9f;
-            for (var j = 0; j <= dur; j++)
+            int n = times.Length;
+            for (var k = 0; k < n; k++)
             {
-                float m = tipR[(i0 + j) % 1440].Y - y0;
-                if (m > peakMetric) { peakMetric = m; jPeak = j; }
+                int k1 = (k + 1) % n;
+                float t1 = k == n - 1 ? times[0] + InstrumentPerformance.DrumPeriod : times[k1];
+                int i0 = Mathf.RoundToInt(times[k] * 120f) % 1440;
+                int dur = Mathf.RoundToInt((t1 - times[k]) * 120f);
+                if (dur <= 0) continue;
+                Vector3 cA = InstrumentPerformance.DrumHit(targets[k]);
+                Vector3 cB = InstrumentPerformance.DrumHit(targets[k1]);
+                bool same = targets[k] == targets[k1];
+                int jPeak = 0;
+                float peakMetric = -9f;
+                for (var j = 0; j <= dur; j++)
+                {
+                    Vector3 tip = tips[(i0 + j) % 1440];
+                    float metric = same ? tip.Y - cA.Y
+                        : tip.Y - Mathf.Lerp(cA.Y, cB.Y, SmoothStep01(j / (float)dur));
+                    if (metric > peakMetric) { peakMetric = metric; jPeak = j; }
+                }
+                float rebound = tips[(i0 + 3) % 1440].Y - cA.Y;
+                float preLift = tips[(i0 + dur - 3) % 1440].Y - cB.Y;
+                float approach = tips[(i0 + dur - 4) % 1440].Y - tips[(i0 + dur - 1) % 1440].Y;
+                int jr = Mathf.RoundToInt(0.85f * dur);
+                Vector3 recTip = tips[(i0 + jr) % 1440];
+                float recovery = same ? recTip.Y - cA.Y
+                    : recTip.Y - Mathf.Lerp(cA.Y, cB.Y, SmoothStep01(jr / (float)dur));
+                minRebound = Mathf.Min(minRebound, rebound);
+                minPreLift = Mathf.Min(minPreLift, preLift);
+                minApproach = Mathf.Min(minApproach, approach);
+                minRecovery = Mathf.Min(minRecovery, recovery);
+                if (rebound < 0.004f || preLift < 0.003f || approach < 0.0015f || recovery < 0.002f) strokeFails++;
+                if (same)
+                {
+                    if (targets[k] == 3)
+                    {
+                        if ((k & 1) == 0)
+                        {
+                            accentPeakSum += peakMetric; accentCount++;
+                            if (peakMetric < 0.060f || peakMetric > 0.095f) strokeFails++;
+                        }
+                        else
+                        {
+                            normalPeakSum += peakMetric; normalCount++;
+                            if (peakMetric < 0.035f || peakMetric > 0.070f) strokeFails++;
+                        }
+                    }
+                    else
+                    {
+                        minSamePeak = Mathf.Min(minSamePeak, peakMetric);
+                        maxSamePeak = Mathf.Max(maxSamePeak, peakMetric);
+                        if (peakMetric < 0.075f || peakMetric > 0.16f) strokeFails++;
+                    }
+                    int fiP = (i0 + jPeak) % 1440;
+                    float tipLift = tips[fiP].Y - tips[i0].Y;
+                    float gripLift = grips[fiP].Y - grips[i0].Y;
+                    if (tipLift > 0.002f) maxPivotRatio = Mathf.Max(maxPivotRatio, gripLift / tipLift);
+                    float ang = Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(dirs[i0].Dot(dirs[fiP]), -1f, 1f)));
+                    minPivotAngle = Mathf.Min(minPivotAngle, ang);
+                    if (right) minRightPivotAngle = Mathf.Min(minRightPivotAngle, ang);
+                }
+                else
+                {
+                    minArcPeak = Mathf.Min(minArcPeak, peakMetric);
+                    maxArcPeak = Mathf.Max(maxArcPeak, peakMetric);
+                    if (peakMetric < 0.070f || peakMetric > 0.16f) strokeFails++;
+                }
             }
-            float rebound = tipR[(i0 + 3) % 1440].Y - y0;
-            float preLift = tipR[(i0 + dur - 3) % 1440].Y - y0;
-            float approach = tipR[(i0 + dur - 4) % 1440].Y - tipR[(i0 + dur - 1) % 1440].Y;
-            int jr = Mathf.RoundToInt(0.85f * dur);
-            float recovery = tipR[(i0 + jr) % 1440].Y - y0;
-            minRebound = Mathf.Min(minRebound, rebound);
-            minPreLift = Mathf.Min(minPreLift, preLift);
-            minApproach = Mathf.Min(minApproach, approach);
-            minRecovery = Mathf.Min(minRecovery, recovery);
-            if (rebound < 0.004f || preLift < 0.003f || approach < 0.0015f || recovery < 0.002f) strokeFails++;
-            if (accent)
-            {
-                accentPeakSum += peakMetric; accentCount++;
-                if (peakMetric < 0.060f || peakMetric > 0.095f) strokeFails++;
-            }
-            else
-            {
-                normalPeakSum += peakMetric; normalCount++;
-                if (peakMetric < 0.035f || peakMetric > 0.070f) strokeFails++;
-            }
-            int fi0 = i0 % 1440, fiP = (i0 + jPeak) % 1440;
-            float tipLift = tipR[fiP].Y - tipR[fi0].Y;
-            float gripLift = gripR[fiP].Y - gripR[fi0].Y;
-            if (tipLift > 0.002f) maxPivotRatio = Mathf.Max(maxPivotRatio, gripLift / tipLift);
-            float ang = Mathf.RadToDeg(Mathf.Acos(Mathf.Clamp(dirR[fi0].Dot(dirR[fiP]), -1f, 1f)));
-            minRightPivotAngle = Mathf.Min(minRightPivotAngle, ang);
-            minPivotAngle = Mathf.Min(minPivotAngle, ang);
         }
+        EvalStrokeCycle(InstrumentPerformance.DrumLeftTimes, InstrumentPerformance.DrumLeftTargets, tipL, gripL, dirL, false);
+        EvalStrokeCycle(InstrumentPerformance.DrumRightTimes, InstrumentPerformance.DrumRightTargets, tipR, gripR, dirR, true);
         float avgAccent = accentCount > 0 ? accentPeakSum / accentCount : 0f;
         float avgNormal = normalCount > 0 ? normalPeakSum / normalCount : 0f;
         Check($"{label}.stroke_cycle",
@@ -1936,10 +1915,10 @@ public partial class PoseCapture : Node3D
             $"fails={strokeFails} minRebound={minRebound * 1000f:0.0}mm minPreLift={minPreLift * 1000f:0.0}mm "
             + $"minApproach={minApproach * 1000f:0.0}mm minRecovery={minRecovery * 1000f:0.0}mm");
         Check($"{label}.lift_profile",
-            minLeftPeak >= 0.075f && maxLeftPeak <= 0.16f && minFillArc >= 0.070f && maxFillArc <= 0.16f
+            minSamePeak >= 0.075f && maxSamePeak <= 0.16f && minArcPeak >= 0.070f && maxArcPeak <= 0.16f
             && avgAccent >= 0.060f && avgAccent <= 0.095f && avgNormal >= 0.035f && avgNormal <= 0.070f
             && avgAccent - avgNormal >= 0.010f,
-            $"snarePeak=[{minLeftPeak * 1000f:0.0},{maxLeftPeak * 1000f:0.0}]mm fillArc=[{minFillArc * 1000f:0.0},{maxFillArc * 1000f:0.0}]mm "
+            $"samePeak=[{minSamePeak * 1000f:0.0},{maxSamePeak * 1000f:0.0}]mm arcPeak=[{minArcPeak * 1000f:0.0},{maxArcPeak * 1000f:0.0}]mm "
             + $"hatAccent={avgAccent * 1000f:0.0}mm hatNormal={avgNormal * 1000f:0.0}mm");
         Check($"{label}.fulcrum_pivot",
             maxPivotRatio <= 0.40f && maxPivotRatio >= 0.03f && minPivotAngle >= 5f && minRightPivotAngle >= 5f,
@@ -2042,18 +2021,19 @@ public partial class PoseCapture : Node3D
         }
 
         // ---- drum feet / pedals / knees ----
-        float leftAmp = leftAnkleYMax - leftAnkleYMin;
-        float rightAmp = rightAnkleYMax - rightAnkleYMin;
+        // RIGHT foot = kick amplitude, LEFT foot = hi-hat chick amplitude.
+        float hhAmp = leftAnkleYMax - leftAnkleYMin;
+        float kickAmp = rightAnkleYMax - rightAnkleYMin;
         Check($"{label}.foot_placement",
             footSamples >= 40 && shoeSkin.Valid && boardOk && kickPedalVertsOk
             && rBoardPenMax <= 0.0005f && rBoardGapMax <= 0.0025f
             && lBoardPenMax <= 0.0005f && lBoardGapMax <= 0.0015f
             && rContactOnBoard && lContactOnBoard,
             $"samples={footSamples} boardTop={hhBoardTop:0.0000}/{kickBoardTop:0.0000} "
-            + $"rightBoardSoleY=[{rBoardSoleMin:0.0000},{rBoardSoleMax:0.0000}] rightGlobalMin={rGlobalMin:0.0000} rBoardPen={rBoardPenMax * 1000f:0.00}mm rGap={rBoardGapMax * 1000f:0.00}mm@{rGapT:0.00} "
-            + $"rightContactN>={rContactNMin} span=[{rContactSpanXMin * 1000f:0.0},{rContactSpanZMin * 1000f:0.0}]mm C=({rContactCxMin:0.000}..{rContactCxMax:0.000},{rContactCzMin:0.000}..{rContactCzMax:0.000}) z=[{rContactZMin:0.000},{rContactZMax:0.000}] onBoard={rContactOnBoard} "
-            + $"leftBoardSoleY=[{lBoardSoleMin:0.0000},{lBoardSoleMax:0.0000}] leftGlobalMin={lGlobalMin:0.0000} lBoardPen={lBoardPenMax * 1000f:0.00}mm lGap={lBoardGapMax * 1000f:0.00}mm@{lGapT:0.00} "
-            + $"leftContactN>={lContactNMin} span=[{lContactSpanXMin * 1000f:0.0},{lContactSpanZMin * 1000f:0.0}]mm z=[{lContactZMin:0.000},{lContactZMax:0.000}] onBoard={lContactOnBoard} "
+            + $"hhBoardSoleY=[{rBoardSoleMin:0.0000},{rBoardSoleMax:0.0000}] hhGlobalMin={rGlobalMin:0.0000} hhBoardPen={rBoardPenMax * 1000f:0.00}mm hhGap={rBoardGapMax * 1000f:0.00}mm@{rGapT:0.00} "
+            + $"hhContactN>={rContactNMin} span=[{rContactSpanXMin * 1000f:0.0},{rContactSpanZMin * 1000f:0.0}]mm C=({rContactCxMin:0.000}..{rContactCxMax:0.000},{rContactCzMin:0.000}..{rContactCzMax:0.000}) z=[{rContactZMin:0.000},{rContactZMax:0.000}] onBoard={rContactOnBoard} "
+            + $"kickBoardSoleY=[{lBoardSoleMin:0.0000},{lBoardSoleMax:0.0000}] kickGlobalMin={lGlobalMin:0.0000} kickBoardPen={lBoardPenMax * 1000f:0.00}mm kickGap={lBoardGapMax * 1000f:0.00}mm@{lGapT:0.00} "
+            + $"kickContactN>={lContactNMin} span=[{lContactSpanXMin * 1000f:0.0},{lContactSpanZMin * 1000f:0.0}]mm z=[{lContactZMin:0.000},{lContactZMax:0.000}] onBoard={lContactOnBoard} "
             + $"hhBoardZ=[{hhBoardMin.Z:0.000},{hhBoardMax.Z:0.000}] hhBoardX=[{hhBoardMin.X:0.000},{hhBoardMax.X:0.000}] "
             + $"heelOverhang={rHeelOverhangMax * 1000f:0.0}mm lateralOverhang={rLateralOverhangMax * 1000f:0.0}mm");
         Check($"{label}.foot_clearance",
@@ -2067,7 +2047,7 @@ public partial class PoseCapture : Node3D
             $"maxAnkleTargetErrL={ankleTargetErrLMax * 1000f:0.00}mm maxAnkleTargetErrR={ankleTargetErrRMax * 1000f:0.00}mm samples={footSamples}");
         Check($"{label}.kick_cycle",
             kickNodesOk && batterOk && kickPeakCount >= 20 && kickTroughCount >= 20
-            && leftAmp >= 0.004f
+            && kickAmp >= 0.004f
             && kickPeakAnkleYMax <= kickTroughAnkleYMin - 0.003f
             && kickPeakPedalTravelMin >= 0.015f && kickTroughPedalTravelMax <= 0.003f
             && kickPedalMinY >= 0.0005f
@@ -2077,17 +2057,17 @@ public partial class PoseCapture : Node3D
             $"peaks={kickPeakCount} troughs={kickTroughCount} beaterMaxZ={beaterMaxZ:0.00000} faceZ={batterFaceZ:0.00000} gap={(batterFaceZ - beaterMaxZ) * 1000f:0.00}mm "
             + $"peakBeaterMinZ={kickPeakBeaterZMin:0.00000} troughBeaterMaxZ={kickTroughBeaterZMax:0.00000} "
             + $"pedalTravelPeakMin={kickPeakPedalTravelMin * 1000f:0.00}mm troughMax={kickTroughPedalTravelMax * 1000f:0.00}mm pedalFloorMin={kickPedalMinY * 1000f:0.00}mm "
-            + $"leftAnkleY=[{leftAnkleYMin:0.0000},{leftAnkleYMax:0.0000}] amp={leftAmp * 1000f:0.0}mm peakAnkleMax={kickPeakAnkleYMax:0.0000} troughAnkleMin={kickTroughAnkleYMin:0.0000} "
-            + $"leftFootRot=[{leftFootRotMin:0.0},{leftFootRotMax:0.0}]deg peakRotMin={kickPeakFootRotMin:0.0} troughRotMax={kickTroughFootRotMax:0.0}");
+            + $"rightAnkleY=[{rightAnkleYMin:0.0000},{rightAnkleYMax:0.0000}] amp={kickAmp * 1000f:0.0}mm peakAnkleMax={kickPeakAnkleYMax:0.0000} troughAnkleMin={kickTroughAnkleYMin:0.0000} "
+            + $"rightFootRot=[{rightFootRotMin:0.0},{rightFootRotMax:0.0}]deg peakRotMin={kickPeakFootRotMin:0.0} troughRotMax={kickTroughFootRotMax:0.0}");
         Check($"{label}.hat_pressure",
             hhPeakCount >= 10 && hhTroughCount >= 10 && hhMidCount >= 10
-            && rightAmp >= 0.004f
+            && hhAmp >= 0.004f
             && hhPeakAnkleYMin >= hhTroughAnkleYMax + 0.003f
             && hhPeakFootRotMin >= 2.0f && hhTroughFootRotMax <= 0.2f
             && hhKickPeakAnkleYMax <= hhTroughAnkleYMax + 0.0005f
             && hhMidAnkleYMin >= hhTroughAnkleYMax + 0.0008f,
-            $"peaks={hhPeakCount} troughs={hhTroughCount} mid={hhMidCount} rightAnkleY=[{rightAnkleYMin:0.0000},{rightAnkleYMax:0.0000}] amp={rightAmp * 1000f:0.0}mm "
-            + $"peakAnkleMin={hhPeakAnkleYMin:0.0000} troughAnkleMax={hhTroughAnkleYMax:0.0000} rightFootRot=[{rightFootRotMin:0.0},{rightFootRotMax:0.0}]deg peakRotMin={hhPeakFootRotMin:0.0} "
+            $"peaks={hhPeakCount} troughs={hhTroughCount} mid={hhMidCount} leftAnkleY=[{leftAnkleYMin:0.0000},{leftAnkleYMax:0.0000}] amp={hhAmp * 1000f:0.0}mm "
+            + $"peakAnkleMin={hhPeakAnkleYMin:0.0000} troughAnkleMax={hhTroughAnkleYMax:0.0000} leftFootRot=[{leftFootRotMin:0.0},{leftFootRotMax:0.0}]deg peakRotMin={hhPeakFootRotMin:0.0} "
             + $"indepKickPeakAnkleMax={hhKickPeakAnkleYMax:0.0000} indepKickTroughAnkleMin={hhMidAnkleYMin:0.0000} "
             + $"hhPress50={InstrumentPerformance.DrumHhPress(0.5f):0.00} hhPress00={InstrumentPerformance.DrumHhPress(0f):0.00} kick50={InstrumentPerformance.DrumKickPress(0.5f):0.00} kick00={InstrumentPerformance.DrumKickPress(0f):0.00}");
         Check($"{label}.leg_clearance",
@@ -2103,9 +2083,11 @@ public partial class PoseCapture : Node3D
     private async System.Threading.Tasks.Task CaptureDrumCoverage(CharacterAppearance look)
     {
         var a = await Spawn(look, 4, 0);
-        float[] fullKitTimes = { 0f, 0.13f, 0.25f, 0.50f, 0.63f, 1.00f, 1.50f, 5.50f, 5.63f, 5.75f, 5.81f, 6.00f, 6.13f, 6.25f, 7.00f, 8.00f, 8.13f, 8.25f, 11.75f, 12.00f };
-        string[] fullCams = { "kit_front", "kit_side", "kit_top", "hands_front", "hands_top", "feet_front", "pedal_side" };
-        float[] closeTimes = { 0f, 0.13f, 0.50f, 0.63f, 5.63f, 5.75f, 6.00f, 8.00f };
+        float[] fullKitTimes = { 0f, 0.13f, 0.25f, 0.375f, 0.50f, 0.63f, 1.00f, 1.50f,
+            5.50f, 5.63f, 5.75f, 5.81f, 6.00f, 6.13f, 6.25f, 6.875f, 7.00f, 7.25f, 7.875f,
+            8.00f, 8.13f, 8.25f, 11.75f, 11.875f, 12.00f };
+        string[] fullCams = { "kit_front", "kit_side", "kit_top", "hands_front", "hands_top", "both_hands", "feet_front", "pedal_side", "feet_top" };
+        float[] closeTimes = { 0f, 0.13f, 0.25f, 0.50f, 0.63f, 5.63f, 5.75f, 6.00f, 6.75f, 7.25f, 8.00f };
         string[] closeCams = { "hand_L", "hand_R", "grip_L", "grip_R", "hand_L_fill" };
         float sim = 0f;
         foreach (float t in fullKitTimes)
@@ -2312,9 +2294,9 @@ public partial class PoseCapture : Node3D
             $"sticksVisible={visBoth} pickHidden={pickHiddenDrum} err={err * 1000f:0.0}mm gripOk={gripOk}");
         await CaptureSet(a, 0.50f, "change_drum", new[] { "kit_front", "hands_top", "hand_L", "hand_R" });
         AdvanceTo(a, 0.50f, 5.75f);
-        DrumSticksRoot(a, out sl, out _, out visBoth);
-        float floorErr = StickTip(sl).DistanceTo(InstrumentPerformance.DrumFloorHit);
-        Check("change.drum_fill_contact", visBoth && floorErr <= 0.005f, $"floorErr={floorErr * 1000f:0.0}mm");
+        DrumSticksRoot(a, out sl, out sr, out visBoth);
+        float fillErr = StickTip(sr).DistanceTo(InstrumentPerformance.DrumRackHit);
+        Check("change.drum_fill_contact", visBoth && fillErr <= 0.005f, $"rackErr={fillErr * 1000f:0.0}mm");
         await CaptureSet(a, 5.75f, "change_drum_fill", new[] { "kit_front", "hands_front", "hand_L_fill" });
 
         // Drum reattachment must rebuild the exact same pose as a fresh actor.

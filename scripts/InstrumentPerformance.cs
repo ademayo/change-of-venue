@@ -1553,26 +1553,68 @@ public sealed class InstrumentPerformance
     public const float DrumBeat = 0.5f;
     public const float DrumGripToTip = 0.275f;
     public const float DrumButtToGrip = 0.125f;
-    public static readonly Vector3 DrumSnareHit = new(0.330f, 0.6765f, 0.470f);
-    public static readonly Vector3 DrumFloorHit = new(0.600f, 0.6065f, 0.020f);
-    public static readonly Vector3 DrumHatHit = new(-0.300f, 0.8705f, 0.560f);
-    private static readonly float[] DrumLeftTimes =
+    // Measured DrumSet.glb top surfaces (Godot performer space, +X = character left):
+    // snare head y=0.721, rack tom y=0.946, floor tom y=0.601, hi-hat near
+    // (0.360, 0.470) y=0.8647; the 5.2 mm stick tip sits 5.2 mm above each head.
+    public static readonly Vector3 DrumSnareHit = new(0.130f, 0.7262f, 0.370f);
+    public static readonly Vector3 DrumRackHit = new(0.040f, 0.9512f, 0.500f);
+    public static readonly Vector3 DrumFloorHit = new(-0.560f, 0.6062f, 0.020f);
+    public static readonly Vector3 DrumHatHit = new(0.320f, 0.8709f, 0.440f);
+
+    // Strike targets: 0 snare, 1 rack tom, 2 floor tom, 3 hi-hat.
+    public static Vector3 DrumHit(int target) => target switch
     {
-        0.50f, 1.50f, 2.50f, 3.50f, 4.50f, 5.50f, 5.75f, 6.00f, 6.25f, 6.50f,
-        6.75f, 7.00f, 7.25f, 7.50f, 7.75f, 8.00f, 8.50f, 9.50f, 10.50f, 11.50f,
+        0 => DrumSnareHit,
+        1 => DrumRackHit,
+        2 => DrumFloorHit,
+        _ => DrumHatHit,
     };
-    private static readonly bool[] DrumLeftFloor =
+
+    // LEFT hand: snare backbeats (2 & 4) plus the near side of an alternating fill.
+    public static readonly float[] DrumLeftTimes =
     {
-        false, false, false, false, false, false, true, false, true, false,
-        true, false, true, false, true, false, false, false, false, false,
+        0.50f, 1.50f, 2.50f, 3.50f, 4.50f, 5.50f, 6.00f, 6.50f, 7.00f,
+        8.50f, 9.50f, 10.50f, 11.50f,
     };
-    // Measured DrumSet.glb top surfaces: snare head y=0.671, floor tom y=0.601,
-    // hi-hat near (-0.300, 0.560) y=0.8657; tip radius 5.2 mm.
+    public static readonly int[] DrumLeftTargets =
+    {
+        0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0,
+    };
+    // RIGHT hand: crossed-over hat eighths, the far (-X) fill, then hats again.
+    public static readonly float[] DrumRightTimes =
+    {
+        0.00f, 0.25f, 0.50f, 0.75f, 1.00f, 1.25f, 1.50f, 1.75f, 2.00f, 2.25f,
+        2.50f, 2.75f, 3.00f, 3.25f, 3.50f, 3.75f, 4.00f, 4.25f, 4.50f, 4.75f,
+        5.00f, 5.25f, 5.75f, 6.25f, 6.75f, 7.25f,
+        8.00f, 8.25f, 8.50f, 8.75f, 9.00f, 9.25f, 9.50f, 9.75f,
+        10.00f, 10.25f, 10.50f, 10.75f, 11.00f, 11.25f, 11.50f, 11.75f,
+    };
+    public static readonly int[] DrumRightTargets =
+    {
+        3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+        1, 1, 2, 2,
+        3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+    };
+
+    // Stick direction (grip -> tip) at contact. The right hat dir reaches across
+    // the body from the -X shoulder to the +X hats; right fill dirs stay on -X.
     private static readonly Vector3 DrumLeftSnareDir = new Vector3(0f, -0.173648f, 0.984808f);
-    private static readonly Vector3 DrumLeftFloorDir = new Vector3(0.76f, -0.64f, 0.13f).Normalized();
-    private static readonly Vector3 DrumRightDir = new Vector3(0.02f, -0.052f, 0.9985f).Normalized();
+    private static readonly Vector3 DrumLeftRackDir = new Vector3(-0.16f, -0.03f, 0.987f).Normalized();
+    private static readonly Vector3 DrumLeftFloorDir = new Vector3(-0.76f, -0.64f, 0.13f).Normalized();
+    private static readonly Vector3 DrumRightHatDir = new Vector3(0.64f, -0.15f, 0.76f).Normalized();
+    private static readonly Vector3 DrumRightRackDir = new Vector3(0.04f, -0.06f, 0.997f).Normalized();
+    private static readonly Vector3 DrumRightFloorDir = new Vector3(-0.76f, -0.64f, 0.13f).Normalized();
+    private static Vector3 DrumDir(string side, int target) => (side, target) switch
+    {
+        ("L", 0) => DrumLeftSnareDir,
+        ("L", 1) => DrumLeftRackDir,
+        ("L", 2) => DrumLeftFloorDir,
+        ("R", 1) => DrumRightRackDir,
+        ("R", 2) => DrumRightFloorDir,
+        _ => DrumRightHatDir,
+    };
     private static readonly Vector3 DrumLeftPalmHint = new(-0.18f, -0.37f, -0.91f);
-    private static readonly Vector3 DrumRightPalmHint = new(0.22f, -0.95f, -0.16f);
+    private static readonly Vector3 DrumRightPalmHint = new(0.20f, -0.97f, -0.10f);
     private static readonly string[] DrumFingers = { "f_index", "f_middle", "f_ring", "f_pinky" };
     private static readonly float[] DrumCurl1 = { 50f, 70f, 80f, 80f };
     private static readonly float[] DrumCurl2 = { 40f, 55f, 95f, 30f };
@@ -1586,9 +1628,9 @@ public sealed class InstrumentPerformance
     public const float DrumKickBeaterMaxDeg = 12.25f;
     public const float DrumHhFootMaxDeg = 2.5f;
     public const float DrumTipRadius = 0.0052f;
-    private static readonly Vector3 DrumKickHinge = new(0.10f, 0.03f, 0.075f);
-    private static readonly Vector3 DrumKickBeaterPivot = new(0.10f, 0.07f, 0.36f);
-    private static readonly Vector3 DrumHhFootPivot = new(-0.36f, 0.046f, 0.405f);
+    private static readonly Vector3 DrumKickHinge = new(-0.10f, 0.03f, 0.075f);
+    private static readonly Vector3 DrumKickBeaterPivot = new(-0.10f, 0.07f, 0.36f);
+    private static readonly Vector3 DrumHhFootPivot = new(0.38f, 0.046f, 0.285f);
     private static readonly float DrumKickRawMin = 2f * Mathf.Exp(-1.5625f);
     private static readonly float DrumKickRawMax = 1f + Mathf.Exp(-6.25f);
     private static readonly float DrumGaussTrough = Mathf.Exp(-6.25f);
@@ -1597,18 +1639,18 @@ public sealed class InstrumentPerformance
     // the drum leg pose (GLB sole depth plus shin-blend calibration), per side.
     public static float DrumSoleDepth(string gender, int body, bool right) => (gender, Mathf.Clamp(body, 0, 2), right) switch
     {
-        ("male", 0, false) => 0.0795f,
-        ("male", 1, false) => 0.0783f,
-        ("male", 2, false) => 0.0777f,
-        ("female", 0, false) => 0.0796f,
-        ("female", 1, false) => 0.0823f,
-        ("female", 2, false) => 0.0806f,
-        ("male", 0, true) => 0.0742f,
-        ("male", 1, true) => 0.0760f,
-        ("male", 2, true) => 0.0724f,
-        ("female", 0, true) => 0.0801f,
-        ("female", 1, true) => 0.0832f,
-        _ => 0.0810f,
+        ("male", 0, false) => 0.0765f,
+        ("male", 1, false) => 0.0764f,
+        ("male", 2, false) => 0.0751f,
+        ("female", 0, false) => 0.0810f,
+        ("female", 1, false) => 0.0843f,
+        ("female", 2, false) => 0.0821f,
+        ("male", 0, true) => 0.0810f,
+        ("male", 1, true) => 0.0803f,
+        ("male", 2, true) => 0.0795f,
+        ("female", 0, true) => 0.0817f,
+        ("female", 1, true) => 0.0848f,
+        _ => 0.0829f,
     };
 
     // Beats peak on every 0.5 s; remapped so the trough is an exact rest at 0.25/0.75 s.
@@ -1634,7 +1676,7 @@ public sealed class InstrumentPerformance
     private static Vector3 DrumKickAnkle(float soleDepth, float pedalRad)
     {
         float boardTopAtAnkle = 0.03f + 0.0175f * Mathf.Cos(pedalRad) - 0.081f * Mathf.Sin(pedalRad);
-        return new Vector3(0.10f,
+        return new Vector3(-0.10f,
             boardTopAtAnkle + soleDepth * Mathf.Cos(pedalRad),
             0.156f + (0.0175f + soleDepth) * Mathf.Sin(pedalRad) - 0.081f * (1f - Mathf.Cos(pedalRad)));
     }
@@ -1643,7 +1685,7 @@ public sealed class InstrumentPerformance
     {
         // The merged hi-hat board is static: rock the planted foot about the ball
         // contact point on the board so the toe clears the plate and the heel lifts.
-        Vector3 rest = new(-0.36f, 0.046f + soleDepth, 0.275f);
+        Vector3 rest = new(0.38f, 0.046f + soleDepth, 0.155f);
         return DrumHhFootPivot + Rot(AxisX, hhDeg) * (rest - DrumHhFootPivot);
     }
 
@@ -1652,8 +1694,8 @@ public sealed class InstrumentPerformance
         bool right = side != "L";
         float sole = DrumSoleDepth(gender, body, right);
         return right
-            ? DrumHhAnkle(sole, DrumHhFootMaxDeg * DrumHhPress(t))
-            : DrumKickAnkle(sole, Mathf.DegToRad(DrumKickPedalMaxDeg * DrumKickPress(t)));
+            ? DrumKickAnkle(sole, Mathf.DegToRad(DrumKickPedalMaxDeg * DrumKickPress(t)))
+            : DrumHhAnkle(sole, DrumHhFootMaxDeg * DrumHhPress(t));
     }
 
     private static float WrapPeriod(float t, float period)
@@ -1692,9 +1734,80 @@ public sealed class InstrumentPerformance
         return horiz * Mathf.Sqrt(Mathf.Max(1f - dyNew * dyNew, 0f)) + Vector3.Up * dyNew;
     }
 
-    private static Vector3 DrumLeftTip(bool floor) => floor ? DrumFloorHit : DrumSnareHit;
+    private static float DrumStrokeAmp(string side, int target)
+    {
+        if (side == "R" && target == 3) return 0.075f;
+        return target == 2 ? 0.105f : 0.125f;
+    }
 
-    private static Vector3 DrumRightGrip() => DrumHatHit - DrumRightDir * DrumGripToTip;
+    private static float DrumGrooveAccent(int i) =>
+        (i & 3) switch { 0 => 1.00f, 1 => 0.91f, 2 => 1.05f, _ => 0.95f };
+
+    private static float DrumStrokeAccent(string side, int target, int i)
+    {
+        // Hat eighths alternate accent/upbeat; other strokes use the four-stroke
+        // groove accent so consecutive backbeats are not identical.
+        if (side == "R" && target == 3) return (i & 1) == 0 ? 1f : 0.667f;
+        return DrumGrooveAccent(i);
+    }
+
+    // One stroke per schedule entry: at each entry the stick tip touches its
+    // target; between entries it rebounds in place or arcs to the next target.
+    // Both branches are C0 at the boundaries and at the 12 s wrap.
+    private static void DrumEvalStroke(string side, float[] times, int[] targets, float tmod,
+        out Vector3 tip, out Vector3 grip, out Vector3 dir)
+    {
+        int n = times.Length;
+        bool wrapped = tmod < times[0] - 1e-6f;
+        int i;
+        if (wrapped) i = n - 1;
+        else
+        {
+            i = 0;
+            for (var k = 0; k < n; k++) { if (tmod >= times[k] - 1e-6f) i = k; else break; }
+        }
+        float t0 = wrapped ? times[i] - DrumPeriod : times[i];
+        int ni = (i + 1) % n;
+        float t1 = wrapped ? times[0] : ni == 0 ? times[0] + DrumPeriod : times[ni];
+        float dur = Mathf.Max(t1 - t0, 0.01f);
+        float u = Mathf.Clamp((tmod - t0) / dur, 0f, 1f);
+        int a = targets[i], b = targets[ni];
+        Vector3 tipA = DrumHit(a), tipB = DrumHit(b);
+        Vector3 dirA = DrumDir(side, a), dirB = DrumDir(side, b);
+        Vector3 gripA = tipA - dirA * DrumGripToTip;
+        float accent = a == b ? DrumStrokeAccent(side, b, i) : DrumGrooveAccent(i);
+        if (a == b)
+        {
+            float peak = dur > 0.6f ? 0.24f : dur > 0.4f ? 0.32f : 0.40f;
+            float lift = DrumStrokeAmp(side, b) * accent * StrokeShape(u, peak);
+            float gripLift = lift * 0.22f;
+            Vector3 arc = (side == "L" ? new Vector3(-0.05f, 0f, -0.08f) : new Vector3(0.04f, 0f, -0.10f)) * (lift * 0.35f);
+            dir = PivotDirection(dirA, lift, gripLift);
+            grip = gripA + new Vector3(0f, gripLift, 0f) + arc;
+            tip = grip + dir * DrumGripToTip;
+        }
+        else
+        {
+            float s = SmoothStep01(u);
+            float amp = side == "L" ? 0.100f : a == 2 && b == 3 ? 0.150f : a == 3 && b == 1 ? 0.085f : 0.105f;
+            float arc = amp * accent * Mathf.Sin(Mathf.Pi * u);
+            float bulge = Mathf.Sin(Mathf.Pi * u);
+            if (side == "L") bulge *= bulge;
+            // Travel holds the grip near the two contact grips (only 22% of the
+            // arc lift, as in the same-target stroke) and pivots the stick down
+            // to raise the tip: lifting the whole stick above the body folds the
+            // elbow when the hand returns from the floor tom to the hats.
+            Vector3 gripA2 = tipA - dirA * DrumGripToTip;
+            Vector3 gripB2 = tipB - dirB * DrumGripToTip;
+            float gripLift = arc * 0.22f;
+            Vector3 dodge = side == "L" ? Vector3.Zero
+                : a == 2 && b == 3 ? new Vector3(-0.05f, 0f, 0.16f)
+                : new Vector3(0f, 0f, 0.06f);
+            grip = gripA2.Lerp(gripB2, s) + new Vector3(0f, gripLift, 0f) + dodge * bulge;
+            dir = PivotDirection(dirA.Lerp(dirB, s).Normalized(), arc, gripLift);
+            tip = grip + dir * DrumGripToTip;
+        }
+    }
 
     private void PoseDrums(float extraZ)
     {
@@ -1707,13 +1820,13 @@ public sealed class InstrumentPerformance
 
         // Seated hip placement: sit on throne (seat top 0.488, hips ~0.585)
         float hipY = 0.585f;
-        Vector3 hipShift = new Vector3(fill * 0.020f, hipY - OriginOf("DEF-thigh.L").Y, -0.075f - extraZ);
+        Vector3 hipShift = new Vector3(-fill * 0.020f, hipY - OriginOf("DEF-thigh.L").Y, -0.075f - extraZ);
 
         // Spine seated, slight forward lean and groove; the torso anticipates
-        // the fill by turning slightly toward the left hand's floor tom.
+        // the fill by turning toward the floor tom on the drummer's right (-X).
         float sway = Mathf.Sin(bp * 0.5f);
         float nod = Mathf.Sin(bp) * 2.6f;
-        float fillYaw = torsoFill * 7f;
+        float fillYaw = -torsoFill * 7f;
         float fillRoll = torsoFill * 2.5f;
         float fillBend = torsoFill * 2.8f;
         SetRoot("DEF-spine",
@@ -1731,17 +1844,17 @@ public sealed class InstrumentPerformance
             * Rot(AxisY, gazeYaw));
 
         // ---- legs / pedals ----
-        // Left foot (character LEFT, +X) drives the kick pedal; right foot
-        // (character RIGHT, -X) presses the static hi-hat board on backbeats.
+        // Left foot (character LEFT, +X) rocks the hi-hat board on backbeats;
+        // right foot (character RIGHT, -X) drives the kick pedal and beater.
         float kickPress = DrumKickPress(t);
         float hhPress = DrumHhPress(t);
         float pedalDeg = DrumKickPedalMaxDeg * kickPress;
         float pedalRad = Mathf.DegToRad(pedalDeg);
         float hhDeg = DrumHhFootMaxDeg * hhPress;
-        Vector3 ankleL = DrumKickAnkle(DrumSoleDepth(_gender, _body, false), pedalRad);
-        Vector3 ankleR = DrumHhAnkle(DrumSoleDepth(_gender, _body, true), hhDeg);
-        AimLeg("L", hipShift, ankleL, new Vector3(0.38f, 0.40f, 0.16f), pedalDeg);
-        AimLeg("R", hipShift, ankleR, new Vector3(-0.45f, 0.45f, 0.65f), hhDeg);
+        Vector3 ankleL = DrumHhAnkle(DrumSoleDepth(_gender, _body, false), hhDeg);
+        Vector3 ankleR = DrumKickAnkle(DrumSoleDepth(_gender, _body, true), pedalRad);
+        AimLeg("L", hipShift, ankleL, new Vector3(0.55f, 0.45f, 0.40f), hhDeg);
+        AimLeg("R", hipShift, ankleR, new Vector3(-0.30f, 0.42f, 0.30f), pedalDeg);
 
         // ---- arms with sticks ----
         // Shoulders ride the posed chest so torso sway/fill lean cannot detach them.
@@ -1751,74 +1864,12 @@ public sealed class InstrumentPerformance
         Vector3 shL = chestX * _rest[_armUpper[0]].Origin;
         Vector3 shR = chestX * _rest[_armUpper[1]].Origin;
 
-        // ---- left hand: snare backbeats, fill on snare/floor tom ----
-        int li;
-        bool wrappedL = tmod < DrumLeftTimes[0] - 1e-6f;
-        if (wrappedL) li = DrumLeftTimes.Length - 1;
-        else
-        {
-            li = 0;
-            for (var i = 0; i < DrumLeftTimes.Length; i++)
-            {
-                if (tmod >= DrumLeftTimes[i] - 1e-6f) li = i; else break;
-            }
-        }
-        float l0 = wrappedL ? DrumLeftTimes[li] - DrumPeriod : DrumLeftTimes[li];
-        int ni = (li + 1) % DrumLeftTimes.Length;
-        float l1 = wrappedL ? DrumLeftTimes[0]
-            : ni == 0 ? DrumLeftTimes[0] + DrumPeriod : DrumLeftTimes[ni];
-        float durL = Mathf.Max(l1 - l0, 0.01f);
-        float uL = Mathf.Clamp((tmod - l0) / durL, 0f, 1f);
-        bool floorA = DrumLeftFloor[li];
-        bool floorB = DrumLeftFloor[ni];
-        Vector3 tipAL = DrumLeftTip(floorA);
-        Vector3 tipBL = DrumLeftTip(floorB);
-        Vector3 dirAL = floorA ? DrumLeftFloorDir : DrumLeftSnareDir;
-        Vector3 dirBL = floorB ? DrumLeftFloorDir : DrumLeftSnareDir;
-        Vector3 gripAL = tipAL - dirAL * DrumGripToTip;
-        Vector3 gripBL = tipBL - dirBL * DrumGripToTip;
-        Vector3 dirL;
-        Vector3 gripLDes;
-        Vector3 tipL;
-        // Per-stroke accent, constant inside a stroke so lifts stay continuous
-        // at the zero-lift boundaries: consecutive backbeats are not identical.
-        float accentL = (li & 3) switch { 0 => 1.00f, 1 => 0.91f, 2 => 1.05f, _ => 0.95f };
-        if (floorA == floorB)
-        {
-            float peakL = durL > 0.6f ? 0.24f : durL > 0.4f ? 0.32f : 0.40f;
-            float shapeL = StrokeShape(uL, peakL);
-            float liftL = (floorB ? 0.105f : 0.125f) * accentL * shapeL;
-            float gripLiftL = liftL * 0.22f;
-            Vector3 arcL = new Vector3(-0.05f, 0f, -0.08f) * (liftL * 0.35f);
-            dirL = PivotDirection(dirAL, liftL, gripLiftL);
-            gripLDes = gripAL + new Vector3(0f, gripLiftL, 0f) + arcL;
-            tipL = gripLDes + dirL * DrumGripToTip;
-        }
-        else
-        {
-            // Continuous arc between snare and floor tom; the same curve lands
-            // every eighth-note contact with a downstroke and rebounds off it.
-            const float ampL = 0.105f;
-            float s = SmoothStep01(uL);
-            float arc = ampL * accentL * Mathf.Sin(Mathf.Pi * uL);
-            float bulge = Mathf.Sin(Mathf.Pi * uL);
-            bulge *= bulge;
-            tipL = tipAL.Lerp(tipBL, s) + new Vector3(0f, arc, 0f) + new Vector3(0.12f, 0f, 0.08f) * bulge;
-            dirL = dirAL.Lerp(dirBL, s).Normalized();
-            gripLDes = tipL - dirL * DrumGripToTip;
-        }
-
-        // ---- right hand: hi-hat eighths ----
-        int curEighth = (int)Mathf.Floor(tmod / 0.25f + 1e-6f);
-        float uR = Mathf.Clamp((tmod - curEighth * 0.25f) / 0.25f, 0f, 1f);
-        float ampR = (curEighth & 1) == 0 ? 0.075f : 0.050f;
-        float shapeR = StrokeShape(uR, 0.40f);
-        float liftR = ampR * shapeR;
-        float gripLiftR = liftR * 0.22f;
-        Vector3 arcR = new Vector3(0.04f, 0f, -0.10f) * (liftR * 0.35f);
-        Vector3 dirR = PivotDirection(DrumRightDir, liftR, gripLiftR);
-        Vector3 gripRDes = DrumRightGrip() + new Vector3(0f, gripLiftR, 0f) + arcR;
-        Vector3 tipR = gripRDes + dirR * DrumGripToTip;
+        // LEFT plays snare backbeats and the near side of the fill; RIGHT plays
+        // crossed-over hat eighths and the far (-X) side of the fill.
+        DrumEvalStroke("L", DrumLeftTimes, DrumLeftTargets, tmod,
+            out Vector3 tipL, out Vector3 gripLDes, out Vector3 dirL);
+        DrumEvalStroke("R", DrumRightTimes, DrumRightTargets, tmod,
+            out Vector3 tipR, out Vector3 gripRDes, out Vector3 dirR);
 
         Quaternion handL = DrumHandFrame("L", dirL, DrumLeftPalmHint, out Vector3 anchorRestL, out Vector3 wristRestL);
         Quaternion handR = DrumHandFrame("R", dirR, DrumRightPalmHint, out Vector3 anchorRestR, out Vector3 wristRestR);
@@ -1828,10 +1879,15 @@ public sealed class InstrumentPerformance
         Vector3 wristR = gripRDes - offR;
         Vector3 palmL = new Basis(handL) * RestPalmNormal("L");
         Vector3 palmR = new Basis(handR) * RestPalmNormal("R");
-        Vector3 poleL = shL + new Vector3(0.06f + 0.04f * fill, -0.50f, -0.03f);
-        Vector3 poleR = shR + new Vector3(-0.05f, -0.30f, 0.10f);
+        // Elbow poles keep the arms out of the torso: the left elbow sits outboard
+        // (+X) and the right elbow in front of the chest while it crosses to the
+        // hats. The wrist-aligned elbow point sat inside the ribcage.
         RestHandAxes("L", out Vector3 restFL, out Vector3 restPL, out Vector3 restTL);
         RestHandAxes("R", out Vector3 restFR, out Vector3 restPR, out Vector3 restTR);
+        Vector3 poleL = shL + new Vector3(0.55f, -0.40f, -0.10f);
+        // During the fill the right arm leaves the cross-body hat position and
+        // works its own side, so the elbow plane swings outboard/down with it.
+        Vector3 poleR = shR + new Vector3(-0.45f, -0.60f, 0.55f).Lerp(new Vector3(-0.55f, -0.45f, -0.20f), fill);
         AimArm("L", shL, wristL, poleL, 0f, 0f, palmL);
         AimArm("R", shR, wristR, poleR, 0f, 0f, palmR);
         SetHand("L", handL);
@@ -1852,7 +1908,7 @@ public sealed class InstrumentPerformance
         if (_instrument is not null)
             _instrument.Transform = new Transform3D(Basis.Identity, new Vector3(0, 0, 0));
 
-        // Kick pedal: footboard tilts down under the left foot while the beater
+        // Kick pedal: the RIGHT foot (-X) tilts the board while the beater
         // pivots off its axle and touches the batter head at the end of the stroke.
         SetPivotRotation(_kickPedal, DrumKickHinge, pedalRad);
         SetPivotRotation(_kickBeater, DrumKickBeaterPivot, Mathf.DegToRad(DrumKickBeaterMaxDeg * kickPress));

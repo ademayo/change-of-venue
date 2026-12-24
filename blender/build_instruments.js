@@ -525,14 +525,14 @@ function buildDrums() {
     // kick pedal is exported as separate nodes so Godot can animate it:
     // KickPedal (footboard) and KickBeater (shaft, felt head, axle)
     const Pped = [], Pbt = [];
-    Pped.push(boxAt('kick_pedal_board', 0.10, -0.22, 0.035, 0.095, 0.30, 0.025, black, 0.006));
-    Pped.push(cylinder('kick_pedal_hinge', [0.055, -0.075, 0.030], [0.145, -0.075, 0.030], 0.009, chrome, 12));
-    Pbt.push(cylinder('kick_beater', [0.10, -0.36, 0.045], [0.10, -0.349, 0.250], 0.007, chrome, 10));
-    Pbt.push(cylinder('kick_beaterhead', [0.10, -0.363, 0.255], [0.10, -0.335, 0.255], 0.032, black, 20));
-    Pbt.push(cylinder('kick_axle', [0.04, -0.36, 0.07], [0.16, -0.36, 0.07], 0.008, chrome, 10));
+    Pped.push(boxAt('kick_pedal_board', -0.10, -0.22, 0.035, 0.095, 0.30, 0.025, black, 0.006));
+    Pped.push(cylinder('kick_pedal_hinge', [-0.145, -0.075, 0.030], [-0.055, -0.075, 0.030], 0.009, chrome, 12));
+    Pbt.push(cylinder('kick_beater', [-0.10, -0.36, 0.045], [-0.10, -0.349, 0.250], 0.007, chrome, 10));
+    Pbt.push(cylinder('kick_beaterhead', [-0.10, -0.363, 0.255], [-0.10, -0.335, 0.255], 0.032, black, 20));
+    Pbt.push(cylinder('kick_axle', [-0.16, -0.36, 0.07], [-0.04, -0.36, 0.07], 0.008, chrome, 10));
 
-    // --- snare (drummer left +X, clear of the knees, top ~0.67)
-    const sx = 0.30, sy = -0.48, scz = 0.60;
+    // --- snare (drummer left +X, just left of centre; raised to clear the kick shell)
+    const sx = 0.10, sy = -0.38, scz = 0.65;
     P.push(...drum('snare', sx, sy, scz, 0.178, 0.14, 'Z', wrap, chrome));
     P.push(cylinder('snare_post', [sx, sy, scz - 0.07], [sx, sy, 0.16], 0.010, chrome, 12));
     for (let i = 0; i < 3; i++) {
@@ -542,12 +542,12 @@ function buildDrums() {
     P.push(disc('snare_basket', sx, sy, scz - 0.075, 0.09, 0.02, chrome, 20));
 
     // --- rack tom mounted over kick
-    P.push(...drum('tom1', 0.04, -0.60, 0.82, 0.152, 0.21, 'Z', wrap));
-    P.push(cylinder('tom_arm', [0.04, -0.57, 0.70], [0.02, -0.64, 0.57], 0.010, chrome, 10));
-    P.push(cylinder('tom_post', [0.04, -0.57, 0.66], [0.04, -0.57, 0.73], 0.012, chrome, 10));
+    P.push(...drum('tom1', 0.04, -0.60, 0.84, 0.152, 0.21, 'Z', wrap));
+    P.push(cylinder('tom_arm', [0.04, -0.57, 0.72], [0.02, -0.64, 0.57], 0.010, chrome, 10));
+    P.push(cylinder('tom_post', [0.04, -0.57, 0.68], [0.04, -0.57, 0.75], 0.012, chrome, 10));
 
-    // --- floor tom (drummer left +X, beside hip)
-    const fx = 0.60, fy = -0.02;
+    // --- floor tom (drummer right -X, beside hip)
+    const fx = -0.60, fy = -0.02;
     P.push(...drum('tom2', fx, fy, 0.41, 0.203, 0.38, 'Z', wrap));
     for (let i = 0; i < 3; i++) {
         const a = i / 3 * Math.PI * 2 + 0.9;
@@ -560,8 +560,8 @@ function buildDrums() {
         P.push(boxAt('ft_bracket', fx + 0.21 * Math.cos(a), fy + 0.21 * Math.sin(a), 0.50, 0.03, 0.03, 0.05, chrome, 0.004));
     }
 
-    // --- hi-hat stand (drummer right -X), set forward and lower for a relaxed reach
-    const hh = [-0.36, -0.62, 0.0];
+    // --- hi-hat stand (drummer left +X), outboard of the snare for a crossed right hand
+    const hh = [0.38, -0.50, 0.0];
     P.push(cylinder('hh_post', [hh[0], hh[1], 0.03], [hh[0], hh[1], 0.84], 0.012, chrome, 12));
     P.push(cylinder('hh_rod', [hh[0], hh[1], 0.84], [hh[0], hh[1], 0.92], 0.005, chrome, 8));
     for (let i = 0; i < 3; i++) {
@@ -574,8 +574,8 @@ function buildDrums() {
     P.push(cymbal('hh_top', hh[0], hh[1], 0.864, 0.178, brass, 0.018));
     P.push(cylinder('hh_clutch', [hh[0], hh[1], 0.866], [hh[0], hh[1], 0.925], 0.007, chrome, 10));
 
-    // --- crash cymbal (front-left +X, high)
-    const cr = [0.40, -0.56, 1.26];
+    // --- crash cymbal (front-left +X, high), outboard of the hi-hat stand
+    const cr = [0.62, -0.70, 1.26];
     P.push(cylTiltedCymbal('crash', cr[0], cr[1], cr[2], 0.205, brass, 16));
     P.push(cylinder('crash_post', [cr[0], cr[1], 0.03], [cr[0], cr[1], cr[2] + 0.02], 0.011, chrome, 12));
     P.push(cylinder('crash_tilt', [cr[0], cr[1], cr[2] - 0.01], [cr[0], cr[1], cr[2] + 0.04], 0.006, chrome, 8));
