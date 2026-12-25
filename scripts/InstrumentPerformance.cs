@@ -82,6 +82,27 @@ public sealed class InstrumentPerformance
     private Vector3 _leftMidOff;
     private float _leftThumbTt = 40f;
 
+    // Lead-only state and grip cache (never shares the Rhythm _left* cache).
+    private bool _electricLead;
+    private bool _leadGripReady;
+    private int _leadGripVariant;
+    private Vector3 _leadGripFit;
+    private Quaternion _leadHandL;
+    private Quaternion _leadHandR;
+    private readonly float[] _leadA1 = new float[4];
+    private readonly float[] _leadA2 = new float[4];
+    private readonly float[] _leadSplay = new float[4];
+    private readonly float[] _leadHoverA1 = new float[4];
+    private readonly float[] _leadHoverA2 = new float[4];
+    private readonly float[] _leadHoverSplay = new float[4];
+    private readonly float[] _leadCurA1 = new float[4];
+    private readonly float[] _leadCurA2 = new float[4];
+    private readonly float[] _leadCurSplay = new float[4];
+    private readonly Vector3[] _leadNomOff = new Vector3[4];
+    private readonly Vector3[] _leadNoteWrist = new Vector3[21];
+    private Vector3 _leadThumbTipOff;
+    private readonly Vector3 _leadPickTipDir = new Vector3(0f, -0.55f, -0.84f).Normalized();
+
     private readonly struct FingerRig
     {
         public readonly int B1, B2, B3;
@@ -117,6 +138,7 @@ public sealed class InstrumentPerformance
         if (_sk is null) return;
         _idx.Clear();
         _leftGripReady = false;
+        _leadGripReady = false;
         _rest = new Transform3D[_sk.GetBoneCount()];
         _restLocal = new Transform3D[_sk.GetBoneCount()];
         for (var i = 0; i < _rest.Length; i++)
@@ -150,6 +172,7 @@ public sealed class InstrumentPerformance
 
     public void SetInstrumentStyle(int style)
     {
+        _leadGripReady = false;
         if (_kind == 1 || _kind == 3) style = InstrumentCatalog.Clamp(_kind, style);
         style = Mathf.Max(0, style);
         if (style == _style) return;
@@ -157,8 +180,27 @@ public sealed class InstrumentPerformance
         if ((_kind == 1 || _kind == 3) && _instrument is not null && GodotObject.IsInstanceValid(_instrument)) LoadInstrument();
     }
 
+    public void SetElectricLead(bool lead)
+    {
+        if (_electricLead == lead) return;
+        _electricLead = lead;
+        _leadGripReady = false;
+        if (_sk is not null) _sk.ResetBonePoses();
+        _over.Clear();
+        _poseTime = 0f;
+        if (_pick is not null && GodotObject.IsInstanceValid(_pick)) _pick.Visible = _kind == 1 || _kind == 2;
+        if (_kind >= 1 && _kind <= 3)
+        {
+            EnsureStrap();
+            if (_strapNode is not null && GodotObject.IsInstanceValid(_strapNode)) _strapNode.Visible = true;
+        }
+        else HideStrap();
+        if (_kind != 0 && _sk is not null) RebuildPose();
+    }
+
     public void SetInstrument(int kind)
     {
+        _leadGripReady = false;
         kind = Mathf.Clamp(kind, 0, InstrumentCount - 1);
         if (kind == _kind) return;
         if (_sk is not null) _sk.ResetBonePoses();
@@ -1293,6 +1335,13 @@ public sealed class InstrumentPerformance
             return;
         }
         BeginFrame();
+        if (_kind == 1 && _electricLead)
+        {
+            PoseElectricLead(scale, extraZ);
+            EndFrame();
+            UpdateMic();
+            return;
+        }
         switch (_kind)
         {
             case 1: PoseGuitar(scale, extraZ, 0f); break;
@@ -1325,6 +1374,359 @@ public sealed class InstrumentPerformance
         a = a * a * (3f - 2f * a);
         b = b * b * (3f - 2f * b);
         return a * b;
+    }
+
+    // ---- lead guitar ------------------------------------------------------
+
+    public const float LeadLoop = 8f;
+    public const float LeadPickAreaZ = -0.048f;
+    public const float LeadPickHover = 0.014f;
+    public const float LeadPickStrokeX = 0.004f;
+    public const float LeadPickWindow = 0.045f;
+    public const float LeadFingerHover = 0.010f;
+    public const float LeadFingerRamp = 0.05f;
+    public const int LeadBendNote = 7;
+    public const float LeadFretScale = 0.705f;
+    private const float LeadBridgeY = -0.104f;
+    private const float LeadFretA3 = 28f;
+
+    // 21-note phrase over 8 s: low-position run (0-6), mid-position bend and
+    // run (7-12), high-position run and held note (13-17), low finale (18-20).
+    public static readonly float[] LeadNoteTimes =
+    {
+        0.125f, 0.250f, 0.375f, 0.500f, 0.625f, 0.750f, 1.000f,
+        2.000f, 2.750f, 2.875f, 3.000f, 3.125f, 3.375f,
+        4.125f, 4.250f, 4.375f, 4.500f, 4.750f,
+        6.000f, 6.250f, 6.625f,
+    };
+    public static readonly float[] LeadNoteHolds =
+    {
+        0.08f, 0.08f, 0.08f, 0.08f, 0.08f, 0.08f, 0.75f,
+        0.55f, 0.08f, 0.08f, 0.08f, 0.08f, 0.475f,
+        0.08f, 0.08f, 0.08f, 0.08f, 0.75f,
+        0.18f, 0.08f, 0.875f,
+    };
+    public static readonly int[] LeadNoteStrings =
+    {
+        2, 2, 3, 3, 4, 4, 4,
+        3, 2, 2, 3, 3, 4,
+        3, 3, 3, 4, 4,
+        4, 3, 2,
+    };
+    public static readonly int[] LeadNoteFrets =
+    {
+        5, 7, 5, 7, 5, 7, 8,
+        8, 8, 9, 10, 11, 10,
+        12, 13, 14, 15, 14,
+        10, 8, 5,
+    };
+    public static readonly int[] LeadNoteFingers =
+    {
+        0, 2, 0, 2, 0, 2, 3,
+        0, 0, 1, 2, 3, 2,
+        0, 1, 2, 3, 2,
+        2, 0, 0,
+    };
+    public static readonly int[] LeadNoteAnchors =
+    {
+        5, 5, 5, 5, 5, 5, 5,
+        8, 8, 8, 8, 8, 8,
+        12, 12, 12, 12, 12,
+        8, 8, 5,
+    };
+    public static readonly int[] LeadVibratoNotes = { 6, 12, 17, 20 };
+
+    private static bool IsLeadVibrato(int note) => note == 6 || note == 12 || note == 17 || note == 20;
+
+    private static float LeadSmooth01(float u)
+    {
+        u = Mathf.Clamp(u, 0f, 1f);
+        return u * u * (3f - 2f * u);
+    }
+
+    // Measured GLB geometry: strings fan from the bridge saddle line to the nut;
+    // local -Z runs toward the headstock and local Y is the string plane normal.
+    public static float LeadFretZ(float fret, Vector3 fit)
+    {
+        float y = fit.Y - LeadFretScale * (1f - Mathf.Pow(2f, -fret / 12f));
+        return -y;
+    }
+
+    public static float LeadStringX(int guitarString, float zLocal, Vector3 fit)
+    {
+        float t = Mathf.Clamp(((-zLocal) - LeadBridgeY) / (fit.Y - LeadBridgeY), 0f, 1f);
+        float xBridge = -0.0275f + guitarString * 0.011f;
+        float xNut = -0.018f + guitarString * 0.0072f;
+        return xBridge + (xNut - xBridge) * t;
+    }
+
+    public static Vector3 LeadFretPoint(int guitarString, int fret, Vector3 fit)
+    {
+        float z = LeadFretZ(fret, fit);
+        return new Vector3(LeadStringX(guitarString, z, fit), fit.X, z);
+    }
+
+    public static Vector3 LeadPickPoint(int guitarString, Vector3 fit) =>
+        new(LeadStringX(guitarString, LeadPickAreaZ, fit), fit.X, LeadPickAreaZ);
+
+    private static float LeadPickBaseX(int note, Vector3 fit) =>
+        LeadStringX(LeadNoteStrings[note], LeadPickAreaZ, fit);
+
+    private static Vector3 LeadPickTarget(float loopT, Vector3 fit, out float flick)
+    {
+        float t = loopT % LeadLoop;
+        if (t < 0f) t += LeadLoop;
+        for (var i = 0; i < LeadNoteTimes.Length; i++)
+        {
+            float dt = t - LeadNoteTimes[i];
+            if (dt > LeadLoop * 0.5f) dt -= LeadLoop;
+            else if (dt < -LeadLoop * 0.5f) dt += LeadLoop;
+            if (Mathf.Abs(dt) > LeadPickWindow) continue;
+            float u = dt / LeadPickWindow;
+            float dir = (i & 1) == 0 ? 1f : -1f;
+            float stroke = 1.5f * u - 0.5f * u * u * u;
+            float lift = 0.5f * (1f - Mathf.Cos(Mathf.Pi * u));
+            float s = Mathf.Sin(Mathf.Pi * u);
+            flick = 3f * s * s;
+            return new Vector3(LeadPickBaseX(i, fit) + dir * LeadPickStrokeX * stroke,
+                fit.X + LeadPickHover * lift, LeadPickAreaZ);
+        }
+        flick = 0f;
+        int prev = -1, next = -1;
+        float prevT = -1e9f, nextT = 1e9f;
+        for (var i = 0; i < LeadNoteTimes.Length; i++)
+        {
+            float end = LeadNoteTimes[i] + LeadPickWindow;
+            while (end > t) end -= LeadLoop;
+            if (end > prevT) { prevT = end; prev = i; }
+            float start = LeadNoteTimes[i] - LeadPickWindow;
+            while (start < t) start += LeadLoop;
+            if (start < nextT) { nextT = start; next = i; }
+        }
+        float uu = nextT > prevT ? LeadSmooth01((t - prevT) / (nextT - prevT)) : 0f;
+        float prevPost = LeadPickBaseX(prev, fit) + ((prev & 1) == 0 ? 1f : -1f) * LeadPickStrokeX;
+        float nextPre = LeadPickBaseX(next, fit) - ((next & 1) == 0 ? 1f : -1f) * LeadPickStrokeX;
+        return new Vector3(Mathf.Lerp(prevPost, nextPre, uu), fit.X + LeadPickHover, LeadPickAreaZ);
+    }
+
+    // Precomputes the Lead-only nominal/hover finger curls and pinch offsets.
+    // Runs only when Lead is posed and is invalidated on attach/instrument/style/mode changes.
+    private void SolveLeadGrip(int variant, Vector3 fit)
+    {
+        if (_leadGripReady && _leadGripVariant == variant && _leadGripFit == fit) return;
+        _leadGripReady = true;
+        _leadGripVariant = variant;
+        _leadGripFit = fit;
+        _leadHandL = HandFrame("L", LocalUp, new Vector3(-1f, 0f, 0f));
+        string[] keys = { "f_index", "f_middle", "f_ring", "f_pinky" };
+        // Natural fretting grip: all four tips at the plane, staggered along the
+        // neck exactly like the measured electric grip, stored in Lead fields only.
+        float fretZ = Mathf.Lerp(-fit.Y, -fit.Z, 0.36f);
+        float half = variant == 2 ? 0.0186f : variant == 1 ? 0.0210f : 0.0202f;
+        float spacing = variant == 2 ? half * 2f / 3f : half * 2f / 5f;
+        float[] tx = variant == 2
+            ? new[] { spacing * 1.5f, spacing * 0.5f, spacing * 1.5f, spacing * 1.5f }
+            : new[] { spacing * 0.5f, -spacing * 0.5f, spacing * 1.5f, spacing * 2.5f };
+        float[] tz = variant == 2
+            ? new[] { fretZ - 0.028f, fretZ - 0.010f, fretZ + 0.008f, fretZ + 0.044f }
+            : new[] { fretZ - 0.022f, fretZ - 0.004f, fretZ + 0.014f, fretZ + 0.032f };
+        _leadA1[1] = 26f;
+        _leadA2[1] = 46f;
+        _leadSplay[1] = 0f;
+        _leadNomOff[1] = FingerTipOffset("L", _leadHandL, "f_middle", _leadA1[1], _leadA2[1], LeadFretA3, _leadSplay[1]);
+        Vector3 wristNom = new Vector3(tx[1], fit.X, tz[1]) - _leadNomOff[1];
+        for (var i = 0; i < 4; i++)
+        {
+            if (i == 1) continue;
+            Vector3 want = new Vector3(tx[i], fit.X, tz[i]) - wristNom;
+            SolveLocalFinger(_leadHandL, keys[i], LeadFretA3, want, out _leadA1[i], out _leadA2[i], out _leadSplay[i]);
+            _leadNomOff[i] = FingerTipOffset("L", _leadHandL, keys[i], _leadA1[i], _leadA2[i], LeadFretA3, _leadSplay[i]);
+        }
+        // Relaxed hover pose: same fingers lifted clear of the string plane.
+        for (var i = 0; i < 4; i++)
+        {
+            Vector3 want = _leadNomOff[i] + new Vector3(0f, LeadFingerHover, 0f);
+            SolveLocalFinger(_leadHandL, keys[i], LeadFretA3, want, out _leadHoverA1[i], out _leadHoverA2[i], out _leadHoverSplay[i]);
+        }
+        for (var i = 0; i < LeadNoteTimes.Length; i++)
+        {
+            int f = LeadNoteFingers[i];
+            _leadNoteWrist[i] = LeadFretPoint(LeadNoteStrings[i], LeadNoteFrets[i], fit) - _leadNomOff[f];
+        }
+        // Right-hand pick pinch frame in instrument-local axes.
+        _leadHandR = HandFrame("R", new Vector3(0.74f, -0.02f, -0.56f).Normalized(), new Vector3(0f, -0.95f, -0.30f).Normalized());
+        RestHandAxes("R", out Vector3 restFR, out Vector3 restPR, out Vector3 restTR);
+        Quaternion thumbBase = _leadHandR
+            * new Quaternion(restTR, Mathf.DegToRad(0f))
+            * new Quaternion(restPR, Mathf.DegToRad(30f))
+            * new Quaternion(restFR, Mathf.DegToRad(-16f));
+        _leadThumbTipOff = FingerTipOffset("R", thumbBase, "thumb", 10f, 22f, 14f);
+    }
+
+    private void PoseElectricLead(float scale, float extraZ)
+    {
+        Vector3 fit = Contact();
+        SolveLeadGrip(0, fit);
+        float t = _poseTime % LeadLoop;
+        if (t < 0f) t += LeadLoop;
+        float beat = t * Mathf.Pi;          // 2 s cycle
+        float sway = Mathf.Sin(beat * 0.5f); // 4 s
+        float sway2 = Mathf.Sin(beat);
+        float slow = Mathf.Sin(beat * 0.25f); // 8 s
+
+        // Same electric instrument placement; Lead-only periodic groove.
+        Vector3 pg = new Vector3(-0.105f, 1.030f, 0.175f);
+        pg.Y *= scale;
+        pg.Z += extraZ;
+        const float neckUp = 25f, tilt = 13f;
+        float na = Mathf.DegToRad(neckUp);
+        Vector3 U = new Vector3(Mathf.Cos(na), Mathf.Sin(na), 0f).Normalized();
+        float tr = Mathf.DegToRad(tilt);
+        Vector3 N = new Vector3(0f, Mathf.Sin(tr), Mathf.Cos(tr)).Normalized();
+        Vector3 V = U.Cross(N).Normalized();
+        Basis gBasis = new(V, N, -U);
+        Quaternion gRock = Rot(new Vector3(0, 0, 1), sway * 1.0f + slow * 0.4f);
+        float gy = pg.Y + Mathf.Sin(beat) * 0.004f;
+        Transform3D gx = new Transform3D((new Basis(gRock) * gBasis).Orthonormalized(), new Vector3(pg.X, gy, pg.Z));
+        if (_instrument is not null) _instrument.Transform = gx;
+
+        Vector3 hipShift = new(sway * 0.015f + slow * 0.006f,
+            Mathf.Sin(beat) * 0.005f,
+            Mathf.Cos(beat * 0.5f) * 0.005f);
+        SetRoot("DEF-spine",
+            Rot(AxisY, sway * 2.0f) * Rot(AxisX, -1.0f + sway2 * 0.8f) * Rot(AxisZ, sway * 1.4f), hipShift);
+        SetDelta("DEF-spine.001", Rot(AxisX, -1.2f + sway2 * 0.7f) * Rot(AxisY, sway * 1.4f));
+        SetDelta("DEF-spine.002", Rot(AxisX, -1.2f) * Rot(AxisZ, -sway * 1.2f) * Rot(AxisY, sway2 * 1.0f));
+        SetDelta("DEF-spine.003", Rot(AxisY, -sway * 1.6f) * Rot(AxisX, 1.2f + Mathf.Sin(beat) * 0.6f));
+        SetDelta("DEF-spine.004", Rot(AxisY, sway * 1.2f - 3f) * Rot(AxisX, 1.0f + slow * 0.8f));
+        SetDelta("DEF-spine.005", Rot(AxisY, sway * 0.9f) * Rot(AxisZ, sway2 * 0.6f));
+        SetDelta("DEF-spine.006", Rot(AxisX, 3f + sway * 2.4f + slow * 1.4f)
+            * Rot(AxisY, -4f + sway * 2.6f + slow * 1.2f)
+            * Rot(AxisZ, slow * 1.0f));
+        float knee = (0.5f + 0.5f * Mathf.Sin(beat)) * 1.3f;
+        SetRoot("DEF-thigh.L", Rot(AxisX, -1f - knee * 0.4f), hipShift);
+        SetRoot("DEF-thigh.R", Rot(AxisX, -1f - knee * 0.4f), hipShift);
+        SetDelta("DEF-shin.L", Rot(AxisX, 2f + knee));
+        SetDelta("DEF-shin.R", Rot(AxisX, 2f + knee));
+        SetDelta("DEF-foot.L", Rot(AxisX, -1f + Mathf.Max(0f, Mathf.Sin(beat)) * 2.0f));
+        SetDelta("DEF-foot.R", Rot(AxisX, -1f - Mathf.Max(0f, -Mathf.Sin(beat)) * 1.0f));
+
+        Vector3 shL = OriginOf("DEF-upper_arm.L") + hipShift + new Vector3(0, 0, -0.01f);
+        Vector3 shR = OriginOf("DEF-upper_arm.R") + hipShift + new Vector3(0, 0, -0.01f);
+        UpdateStrap(gx, 0, scale, shL, extraZ);
+
+        // ---- left fretting hand ----
+        int active = -1;
+        float localT = 0f;
+        for (var i = 0; i < LeadNoteTimes.Length; i++)
+        {
+            if (t >= LeadNoteTimes[i] && t <= LeadNoteTimes[i] + LeadNoteHolds[i])
+            {
+                active = i;
+                localT = t - LeadNoteTimes[i];
+                break;
+            }
+        }
+        Vector3 wristL;
+        if (active >= 0)
+        {
+            wristL = _leadNoteWrist[active];
+            float hold = LeadNoteHolds[active];
+            if (IsLeadVibrato(active))
+            {
+                float env = LeadSmooth01(localT / 0.12f) * LeadSmooth01((hold - localT) / 0.12f);
+                wristL.X += env * 0.0016f * Mathf.Sin(localT * Mathf.Pi * 2f * 5.5f);
+            }
+            else if (active == LeadBendNote)
+            {
+                float env = LeadSmooth01(localT / 0.16f) * LeadSmooth01((hold - localT) / 0.16f);
+                wristL.X += env * 0.0032f;
+            }
+        }
+        else
+        {
+            int prev = -1, next = -1;
+            float prevT = -1e9f, nextT = 1e9f;
+            for (var i = 0; i < LeadNoteTimes.Length; i++)
+            {
+                float rel = LeadNoteTimes[i] + LeadNoteHolds[i];
+                while (rel > t) rel -= LeadLoop;
+                if (rel > prevT) { prevT = rel; prev = i; }
+                float att = LeadNoteTimes[i];
+                while (att <= t) att += LeadLoop;
+                if (att < nextT) { nextT = att; next = i; }
+            }
+            float u = nextT > prevT ? LeadSmooth01((t - prevT) / (nextT - prevT)) : 0f;
+            wristL = _leadNoteWrist[prev].Lerp(_leadNoteWrist[next], u);
+        }
+        for (var f = 0; f < 4; f++)
+        {
+            float w = 0f;
+            for (var i = 0; i < LeadNoteTimes.Length; i++)
+            {
+                if (LeadNoteFingers[i] != f) continue;
+                float dt = t - LeadNoteTimes[i];
+                if (dt > LeadLoop * 0.5f) dt -= LeadLoop;
+                else if (dt < -LeadLoop * 0.5f) dt += LeadLoop;
+                float hold = LeadNoteHolds[i];
+                if (dt >= 0f && dt <= hold) { w = 1f; break; }
+                if (dt < 0f && dt > -LeadFingerRamp)
+                    w = Mathf.Max(w, LeadSmooth01((dt + LeadFingerRamp) / LeadFingerRamp));
+                else if (dt > hold && dt < hold + LeadFingerRamp)
+                    w = Mathf.Max(w, LeadSmooth01(1f - (dt - hold) / LeadFingerRamp));
+            }
+            _leadCurA1[f] = Mathf.Lerp(_leadHoverA1[f], _leadA1[f], w);
+            _leadCurA2[f] = Mathf.Lerp(_leadHoverA2[f], _leadA2[f], w);
+            _leadCurSplay[f] = Mathf.Lerp(_leadHoverSplay[f], _leadSplay[f], w);
+        }
+        Vector3 fL = (gx.Basis * new Vector3(0f, 1f, 0f)).Normalized();
+        Vector3 pL = (gx.Basis * new Vector3(-1f, 0f, 0f)).Normalized();
+        Quaternion handL = HandFrame("L", fL, pL);
+        Vector3 poleL = shL + new Vector3(0.18f, -0.42f, 0.02f) + new Vector3(0f, Mathf.Sin(beat) * 0.004f, 0f);
+        AimArm("L", shL, gx * wristL, poleL, 0f, 0f, new Basis(handL) * RestPalmNormal("L"));
+        SetHand("L", handL);
+        string[] fkeys = { "f_index", "f_middle", "f_ring", "f_pinky" };
+        for (var f = 0; f < 4; f++)
+            CurlFinger(fkeys[f], "L", handL, _leadCurA1[f], _leadCurA2[f], LeadFretA3, _leadCurSplay[f]);
+        RestHandAxes("L", out Vector3 restFL, out Vector3 restPL, out Vector3 restTL);
+        const float neckBack = 0.006f;
+        float wantThumbY = neckBack - 0.008f;
+        float loTt = 5f, hiTt = 80f;
+        for (var i = 0; i < 14; i++)
+        {
+            float mid = (loTt + hiTt) * 0.5f;
+            float tipY = wristL.Y + ThumbTipOffset("L", _leadHandL, 0f, -60f, mid, 8f, 18f, 12f).Y;
+            if (tipY > wantThumbY) loTt = mid; else hiTt = mid;
+        }
+        CurlThumbOpposed("L", handL, restFL, restPL, restTL, 0f, -60f, (loTt + hiTt) * 0.5f, 8f, 18f, 12f);
+
+        // ---- right picking hand ----
+        Vector3 pickTip = LeadPickTarget(t, fit, out float flick);
+        Vector3 indexOff = FingerTipOffset("R", _leadHandR, "f_index", 36f + flick, 72f + flick * 0.6f, 16f);
+        Vector3 pinchOff = (_leadThumbTipOff + indexOff) * 0.5f;
+        Vector3 pickCenterOff = pinchOff + _leadPickTipDir * 0.006f;
+        Vector3 pickCenter = pickTip - _leadPickTipDir * 0.0135f;
+        Vector3 wristR = pickCenter - pickCenterOff;
+        Vector3 fR = (gx.Basis * new Vector3(0.74f, -0.02f, -0.56f).Normalized()).Normalized();
+        Vector3 pR = (gx.Basis * new Vector3(0f, -0.95f, -0.30f).Normalized()).Normalized();
+        Quaternion handR = HandFrame("R", fR, pR);
+        Vector3 poleR = gx * new Vector3(-0.30f, -0.02f, 0.16f) + new Vector3(0f, Mathf.Sin(beat) * 0.002f, 0f);
+        AimArm("R", shR, gx * wristR, poleR, 0f, 0f, new Basis(handR) * RestPalmNormal("R"));
+        SetHand("R", handR);
+        RestHandAxes("R", out Vector3 restFR, out Vector3 restPR, out Vector3 restTR);
+        CurlThumbOpposed("R", handR, restFR, restPR, restTR, -16f, 30f, 0f, 10f, 22f, 14f);
+        CurlFinger("f_index", "R", handR, 36f + flick, 72f + flick * 0.6f, 16f);
+        CurlFinger("f_middle", "R", handR, 55f, 72f, 22f);
+        CurlFinger("f_ring", "R", handR, 58f, 75f, 24f);
+        CurlFinger("f_pinky", "R", handR, 60f, 76f, 24f);
+        if (_pick is not null && _pick.Visible)
+        {
+            Vector3 pinchAxis = (indexOff - _leadThumbTipOff).Normalized();
+            Vector3 pickFace = pinchAxis - _leadPickTipDir * pinchAxis.Dot(_leadPickTipDir);
+            pickFace = pickFace.LengthSquared() > 1e-6f ? pickFace.Normalized() : (gx.Basis * new Vector3(1f, 0f, 0f)).Normalized();
+            Vector3 pickSide = pickFace.Cross(_leadPickTipDir).Normalized();
+            _pick.Transform = gx * new Transform3D(new Basis(pickSide, pickFace, _leadPickTipDir), pickCenter);
+        }
     }
 
     // ---- guitar family ----------------------------------------------------

@@ -66,7 +66,9 @@ public partial class StageController : Node3D
     private Button[] _countBtns = Array.Empty<Button>();
     private Button[] _instrumentBtns = Array.Empty<Button>();
     private VBoxContainer _bodyStyleSection = null!, _guitarStyleHost = null!, _bassStyleHost = null!;
-    private Button[] _guitarStyleBtns = Array.Empty<Button>(), _bassStyleBtns = Array.Empty<Button>();
+    private VBoxContainer _playStyleSection = null!, _playStyleHost = null!;
+    private Label _playStyleLabel = null!;
+    private Button[] _guitarStyleBtns = Array.Empty<Button>(), _bassStyleBtns = Array.Empty<Button>(), _playStyleBtns = Array.Empty<Button>();
     private Button[] _venueBtns = Array.Empty<Button>();
     private readonly Panel[] _cards = new Panel[6];
     private readonly Label[] _cardSlot = new Label[6];
@@ -85,6 +87,7 @@ public partial class StageController : Node3D
     private int _count = 3;
     private readonly int[] _instruments = (int[])DefaultInstruments.Clone();
     private readonly int[] _instrumentStyles = new int[6];
+    private readonly bool[] _electricLeads = new bool[6];
     private readonly int[] _mics = { 1, 0, 0, 0, 0, 0 };
     private readonly int[] _instrumentColours = new int[6];
     private int _selectedPerformer;
@@ -239,6 +242,13 @@ public partial class StageController : Node3D
         if (_screen == Screen.Setup) BuildStageScene(false);
     }
 
+    public void SelectPerformerElectricLead(int lead)
+    {
+        _electricLeads[_selectedPerformer] = Mathf.Clamp(lead, 0, 1) == 1;
+        RefreshSetup();
+        if (_screen == Screen.Setup) BuildStageScene(false);
+    }
+
     public void SelectVenue(int venue)
     {
         var old = _venue;
@@ -277,7 +287,7 @@ public partial class StageController : Node3D
         _host.SetStageLights(false);
         _host.SetViewerPresentation(false);
         _host.ShowCustomizer(true);
-        _host.BeginPerformerEdit(_looks[_editIndex], _names[_editIndex], _instruments[_editIndex], _instrumentStyles[_editIndex], _mics[_editIndex], _instrumentColours[_editIndex]);
+        _host.BeginPerformerEdit(_looks[_editIndex], _names[_editIndex], _instruments[_editIndex], _instrumentStyles[_editIndex], _mics[_editIndex], _instrumentColours[_editIndex], _electricLeads[_editIndex]);
         _screen = Screen.EditLook;
         _modesPanel.Visible = false;
         _setupPanel.Visible = false;
@@ -297,6 +307,7 @@ public partial class StageController : Node3D
         _instrumentStyles[_editIndex] = InstrumentCatalog.Clamp(editedInstrument, _host.EditedInstrumentStyle);
         _mics[_editIndex] = _host.EditedMic;
         _instrumentColours[_editIndex] = _host.EditedInstrumentColour;
+        _electricLeads[_editIndex] = _host.EditedElectricLead;
         _lookEdited[_editIndex] = true;
         _host.EndPerformerEdit();
         _editorHud.Visible = false;
@@ -585,6 +596,14 @@ public partial class StageController : Node3D
         _bodyStyleSection.AddChild(_guitarStyleHost);
         _bassStyleHost = PillGrid(InstrumentCatalog.BassNames, 0, SelectPerformerInstrumentStyle, 4, out _bassStyleBtns, 10, 5, 5);
         _bodyStyleSection.AddChild(_bassStyleHost);
+        _playStyleSection = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _playStyleSection.AddThemeConstantOverride("separation", 5);
+        body.AddChild(_playStyleSection);
+        _playStyleLabel = RowLabel("PLAYING STYLE · P1");
+        _playStyleLabel.AddThemeColorOverride("font_color", _dusk);
+        _playStyleSection.AddChild(_playStyleLabel);
+        _playStyleHost = PillGrid(new[] { "RHYTHM", "LEAD" }, 0, SelectPerformerElectricLead, 2, out _playStyleBtns, 10, 5, 5);
+        _playStyleSection.AddChild(_playStyleHost);
         Label hint = BodyLabel("Pick a player card in the lineup strip below, then Edit Look to change their name, face, outfit, hair, skin and accessories.", 11, _dusk);
         hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         body.AddChild(Spacer(4));
@@ -805,6 +824,14 @@ public partial class StageController : Node3D
             Button[] styleBtns = selectedInstrument == 1 ? _guitarStyleBtns : _bassStyleBtns;
             for (var i = 0; i < styleBtns.Length; i++) styleBtns[i].ButtonPressed = i == _instrumentStyles[_selectedPerformer];
         }
+        var isElectric = selectedInstrument == 1;
+        _playStyleSection.Visible = isElectric;
+        if (isElectric)
+        {
+            _playStyleLabel.Text = $"PLAYING STYLE · P{_selectedPerformer + 1}";
+            for (var i = 0; i < _playStyleBtns.Length; i++)
+                _playStyleBtns[i].ButtonPressed = (i == 1) == _electricLeads[_selectedPerformer];
+        }
 
         _venueName = _venueEdit.Text.Trim();
         if (_venueName.Length == 0) _venueName = VenueDefaultNames[_venue];
@@ -895,7 +922,7 @@ public partial class StageController : Node3D
         for (var i = 0; i < _count; i++)
         {
             var x = _count == 1 ? 0f : -totalWidth * 0.5f + i * spacing;
-            var actor = new StagePerformer(_stageRoot, LookFor(i), PerformerName(i), _instruments[i], _instrumentStyles[i], _mics[i], _instrumentColours[i]);
+            var actor = new StagePerformer(_stageRoot, LookFor(i), PerformerName(i), _instruments[i], _instrumentStyles[i], _mics[i], _instrumentColours[i], _electricLeads[i]);
             actor.Root.Position = new Vector3(x, 0f, i % 2 == 1 ? -0.16f : 0.04f);
             actor.Root.RotationDegrees = new Vector3(0f, -x * 5.5f, 0f);
             actor.SetTempo(live ? _bpm : 120f);

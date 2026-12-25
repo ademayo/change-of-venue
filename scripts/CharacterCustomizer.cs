@@ -63,11 +63,13 @@ public partial class CharacterCustomizer : Node3D
     private HSlider[] _faceSliders = Array.Empty<HSlider>();
     private Label[] _faceValueLabels = Array.Empty<Label>();
     private VBoxContainer _bodySection = null!, _guitarStyleHost = null!, _bassStyleHost = null!;
-    private Button[] _guitarStyleBtns = Array.Empty<Button>(), _bassStyleBtns = Array.Empty<Button>();
+    private VBoxContainer _playStyleSection = null!, _playStyleHost = null!;
+    private Button[] _guitarStyleBtns = Array.Empty<Button>(), _bassStyleBtns = Array.Empty<Button>(), _playStyleBtns = Array.Empty<Button>();
     private Button[]? _clothBtns;
     private InstrumentPerformance _performance = null!;
     private int _instrument;
     private int _instrumentStyle;
+    private bool _electricLead;
     private int _mic;
     private int _instColour;
     private int _accessory;
@@ -87,6 +89,7 @@ public partial class CharacterCustomizer : Node3D
     private int _savedViewerMic;
     private int _savedEditInstrument = -1;
     private int _savedEditStyle, _savedEditMic, _savedEditColour;
+    private bool _savedEditLead;
 
     private bool _dragging;
     private float _yaw = 0.35f;
@@ -414,6 +417,13 @@ public partial class CharacterCustomizer : Node3D
         _bassStyleHost = PillGrid(InstrumentCatalog.BassNames, 0, SelectInstrumentStyle, 4, out _bassStyleBtns, 11, 4, 4);
         _bassStyleHost.Visible = false;
         _bodySection.AddChild(_bassStyleHost);
+        _playStyleSection = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _playStyleSection.AddThemeConstantOverride("separation", 2);
+        _playStyleSection.AddChild(RowLabel("PLAYING STYLE"));
+        _playStyleHost = PillGrid(new[] { "RHYTHM", "LEAD" }, 0, SelectElectricLead, 2, out _playStyleBtns, 11, 4, 4);
+        _playStyleSection.AddChild(_playStyleHost);
+        _playStyleSection.Visible = false;
+        _bodySection.AddChild(_playStyleSection);
         Divider(_bodySection);
 
         _instrumentBtns[5].TooltipText = "Keyboard";
@@ -545,6 +555,7 @@ public partial class CharacterCustomizer : Node3D
         _mic = _savedViewerMic;
         _savedViewerInstrument = -1;
         _performance.SetCharacter(_gender, BodyIndex(), _outfit);
+        _performance.SetElectricLead(_electricLead);
         _performance.SetInstrumentStyle(_instrumentStyle);
         _performance.SetInstrument(_instrument);
         _performance.SetMic(_mic == 1);
@@ -560,8 +571,9 @@ public partial class CharacterCustomizer : Node3D
     public int EditedInstrumentStyle => _instrumentStyle;
     public int EditedMic => _mic;
     public int EditedInstrumentColour => _instColour;
+    public bool EditedElectricLead => _electricLead;
 
-    public void BeginPerformerEdit(CharacterAppearance look, string name, int instrument, int instrumentStyle, int mic, int instrumentColour)
+    public void BeginPerformerEdit(CharacterAppearance look, string name, int instrument, int instrumentStyle, int mic, int instrumentColour, bool electricLead = false)
     {
         _performerEdit = true;
         _saveButton.Visible = false;
@@ -574,15 +586,18 @@ public partial class CharacterCustomizer : Node3D
         _savedEditStyle = _instrumentStyle;
         _savedEditMic = _mic;
         _savedEditColour = _instColour;
+        _savedEditLead = _electricLead;
         CharacterAppearance valid = look.IsValid ? look : new CharacterAppearance(0, 0, 1, 0, 0, 0, 0, 0);
         ApplyAppearance(valid, name);
         _instrument = Mathf.Clamp(instrument, 0, InstrumentPerformance.InstrumentCount - 1);
         _instrumentStyle = InstrumentCatalog.Clamp(_instrument, instrumentStyle);
+        _electricLead = electricLead;
         _mic = Mathf.Clamp(mic, 0, 1);
         _instColour = Mathf.Clamp(instrumentColour, 0, 5);
         if (_nameEdit is not null) _nameEdit.Text = _playerName;
         LoadCharacter();
         _performance.SetCharacter(_gender, BodyIndex(), _outfit);
+        _performance.SetElectricLead(_electricLead);
         _performance.SetInstrumentStyle(_instrumentStyle);
         _performance.SetInstrument(_instrument);
         _performance.SetMic(_mic == 1);
@@ -605,12 +620,14 @@ public partial class CharacterCustomizer : Node3D
             _instrumentStyle = _savedEditStyle;
             _mic = _savedEditMic;
             _instColour = _savedEditColour;
+            _electricLead = _savedEditLead;
             _savedEditInstrument = -1;
         }
         ApplyIdentity();
         if (_nameEdit is not null) _nameEdit.Text = _playerName;
         LoadCharacter();
         _performance.SetCharacter(_gender, BodyIndex(), _outfit);
+        _performance.SetElectricLead(_electricLead);
         _performance.SetInstrumentStyle(_instrumentStyle);
         _performance.SetInstrument(_instrument);
         _performance.SetMic(_mic == 1);
@@ -1069,8 +1086,10 @@ public partial class CharacterCustomizer : Node3D
         {
             _guitarStyleHost.Visible = _instrument == 1;
             _bassStyleHost.Visible = _instrument == 3;
+            _playStyleSection.Visible = _instrument == 1;
             Button[] styleBtns = _instrument == 1 ? _guitarStyleBtns : _bassStyleBtns;
             for (var i = 0; i < styleBtns.Length; i++) styleBtns[i].ButtonPressed = i == _instrumentStyle;
+            for (var i = 0; i < _playStyleBtns.Length; i++) _playStyleBtns[i].ButtonPressed = (i == 1) == _electricLead;
         }
         for (var i = 0; i < _micBtns.Length; i++) _micBtns[i].ButtonPressed = i == _mic;
         _instSwatchColors[0] = InstrumentTint.Swatch(_instrument, 0);
@@ -1238,6 +1257,7 @@ public partial class CharacterCustomizer : Node3D
         _instrument = Mathf.Clamp(index, 0, InstrumentPerformance.InstrumentCount - 1);
         _instrumentStyle = InstrumentCatalog.Clamp(_instrument, _instrumentStyle);
         _performance.SetCharacter(_gender, BodyIndex(), _outfit);
+        _performance.SetElectricLead(_electricLead);
         _performance.SetInstrumentStyle(_instrumentStyle);
         _performance.SetInstrument(_instrument);
         _performance.SetMic(_mic == 1);
@@ -1250,6 +1270,13 @@ public partial class CharacterCustomizer : Node3D
         if (_instrument != 1 && _instrument != 3) return;
         _instrumentStyle = InstrumentCatalog.Clamp(_instrument, index);
         _performance.SetInstrumentStyle(_instrumentStyle);
+        RefreshUi();
+    }
+
+    public void SelectElectricLead(int index)
+    {
+        _electricLead = Mathf.Clamp(index, 0, 1) == 1;
+        if (_instrument == 1) _performance.SetElectricLead(_electricLead);
         RefreshUi();
     }
 

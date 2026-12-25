@@ -1011,9 +1011,9 @@ public partial class PoseCapture : Node3D
         for (var i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    private async System.Threading.Tasks.Task<StagePerformer> Spawn(CharacterAppearance look, int kind, int style = 0, float bpm = 120f)
+    private async System.Threading.Tasks.Task<StagePerformer> Spawn(CharacterAppearance look, int kind, int style = 0, float bpm = 120f, bool electricLead = false, int instrumentColor = 0)
     {
-        var a = new StagePerformer(this, look, $"Mat{_spawnId++}", kind, style);
+        var a = new StagePerformer(this, look, $"Mat{_spawnId++}", kind, style, -1, instrumentColor, electricLead);
         a.Root.Position = Vector3.Zero;
         a.SetTempo(bpm);
         _actors.Add(a);
@@ -1105,6 +1105,13 @@ public partial class PoseCapture : Node3D
             await RunDrumsOnly(look);
             return;
         }
+        if (OS.GetEnvironment("CAP_ONLY") == "lead")
+        {
+            _outDir = OutDir + "/lead";
+            DirAccess.MakeDirRecursiveAbsolute(_outDir);
+            await RunLeadOnly(look);
+            return;
+        }
         for (var style = 0; style < 7; style++)
             await VerifyGuitar(look, 1, style, true);
         await VerifyGuitar(look, 2, 0, true);
@@ -1133,6 +1140,556 @@ public partial class PoseCapture : Node3D
         await VerifyOther(look);
 
         GD.Print($"MATRIX SUMMARY passed={_checksPassed} failed={_checksFailed}");
+        GetTree().Quit(_checksFailed > 0 ? 1 : 0);
+    }
+
+    // ---- lead guitar verification ------------------------------------------
+
+    private sealed class LeadStats
+    {
+        public int Events;
+        public int Fails;
+        public float MaxFretErr;
+        public float MaxPickErr;
+        public float MinClear = 9f;
+        public float MinSep = 9f;
+        public float MinFingerY = 9f;
+        public float MinHandZ = 9f;
+        public float MaxHandZ = -9f;
+        public bool PadOk = true;
+        public bool Finite = true;
+        public bool PickVisible = true;
+    }
+
+    private Vector3 LeadFitFor(int style)
+    {
+        string key = InstrumentCatalog.FileFor(1, style);
+        if (_contactMap.TryGetValue(key, out Vector3 c)) return c;
+        return new Vector3(0.047f, 0.600f, 0.150f);
+    }
+
+    private static float[] LeadSnapshot(StagePerformer actor)
+    {
+        var vals = new List<float>();
+        Skeleton3D? sk = FindSkeleton(actor.Root);
+        if (sk is not null)
+        {
+            foreach (string bn in new[] { "DEF-spine", "DEF-spine.004", "DEF-spine.006", "DEF-foot.L", "DEF-foot.R",
+                "DEF-upper_arm.L", "DEF-upper_arm.R", "DEF-forearm.L", "DEF-forearm.R", "DEF-hand.L", "DEF-hand.R" })
+            {
+                int i = sk.FindBone(bn);
+                if (i < 0) continue;
+                Transform3D t = sk.GlobalTransform * sk.GetBoneGlobalPose(i);
+                for (var k = 0; k < 3; k++)
+                {
+                    vals.Add(t.Origin[k]);
+                    vals.Add(t.Basis.X[k]); vals.Add(t.Basis.Y[k]); vals.Add(t.Basis.Z[k]);
+                }
+            }
+            foreach (string side in new[] { "L", "R" })
+                foreach (string finger in new[] { "f_index", "f_middle", "f_ring", "f_pinky", "thumb" })
+                {
+                    Vector3 p = TipOf(sk, side, finger);
+                    vals.Add(p.X); vals.Add(p.Y); vals.Add(p.Z);
+                }
+        }
+        foreach (string nn in new[] { "GuitarPick", "GuitarStrap" })
+        {
+            if (actor.Root.FindChild(nn, true, false) is not Node3D nd || !nd.IsVisibleInTree()) continue;
+            Transform3D t = nd.GlobalTransform;
+            for (var k = 0; k < 3; k++)
+            {
+                vals.Add(t.Origin[k]);
+                vals.Add(t.Basis.X[k]); vals.Add(t.Basis.Y[k]); vals.Add(t.Basis.Z[k]);
+            }
+        }
+        if (FindInstrumentNode(actor.Root) is Node3D inst)
+        {
+            Transform3D t = inst.GlobalTransform;
+            for (var k = 0; k < 3; k++)
+            {
+                vals.Add(t.Origin[k]);
+                vals.Add(t.Basis.X[k]); vals.Add(t.Basis.Y[k]); vals.Add(t.Basis.Z[k]);
+            }
+        }
+        return vals.ToArray();
+    }
+
+    private static bool LeadTransformFinite(Transform3D t) =>
+        IsFiniteVec(t.Origin) && IsFiniteVec(t.Basis.X) && IsFiniteVec(t.Basis.Y) && IsFiniteVec(t.Basis.Z);
+
+    private bool LeadPropsOk(StagePerformer actor, bool pickVisible, bool strapVisible, out string detail)
+    {
+        Node3D? pick = actor.Root.FindChild("GuitarPick", true, false) as Node3D;
+        Node3D? strap = actor.Root.FindChild("GuitarStrap", true, false) as Node3D;
+        Node3D? inst = FindInstrumentNode(actor.Root);
+        bool pickVis = pick is not null && pick.IsVisibleInTree();
+        bool strapVis = strap is not null && strap.IsVisibleInTree();
+        bool finite = (pick is null || LeadTransformFinite(pick.GlobalTransform))
+            && (strap is null || LeadTransformFinite(strap.GlobalTransform))
+            && (inst is null || LeadTransformFinite(inst.GlobalTransform));
+        bool ok = pick is not null && strap is not null && inst is not null
+            && pickVis == pickVisible && strapVis == strapVisible && finite;
+        detail = $"pick={pickVis} strap={strapVis} finite={finite}";
+        return ok;
+    }
+
+    private static float LeadHandLocalZ(StagePerformer actor)
+    {
+        Skeleton3D? sk = FindSkeleton(actor.Root);
+        Node3D? inst = FindInstrumentNode(actor.Root);
+        if (sk is null || inst is null) return float.NaN;
+        int h = sk.FindBone("DEF-hand.L");
+        if (h < 0) return float.NaN;
+        Vector3 world = sk.GlobalTransform * sk.GetBoneGlobalPose(h).Origin;
+        return (inst.GlobalTransform.AffineInverse() * world).Z;
+    }
+
+    private Vector3[] LeadKeyPoints(StagePerformer actor)
+    {
+        var pts = new List<Vector3>();
+        Skeleton3D? sk = FindSkeleton(actor.Root);
+        Node3D? inst = FindInstrumentNode(actor.Root);
+        if (sk is not null)
+        {
+            foreach (string side in new[] { "L", "R" })
+                foreach (string finger in new[] { "f_index", "f_middle", "f_ring", "f_pinky", "thumb" })
+                    pts.Add(TipOf(sk, side, finger));
+            foreach (string bn in new[] { "DEF-hand.L", "DEF-hand.R", "DEF-forearm.L", "DEF-forearm.R", "DEF-upper_arm.L", "DEF-upper_arm.R", "DEF-spine.006", "DEF-foot.L", "DEF-foot.R" })
+            {
+                int i = sk.FindBone(bn);
+                if (i >= 0) pts.Add(sk.GlobalTransform * sk.GetBoneGlobalPose(i).Origin);
+            }
+        }
+        foreach (string nn in new[] { "GuitarPick", "GuitarStrap" })
+            if (actor.Root.FindChild(nn, true, false) is Node3D nd)
+            {
+                pts.Add(nd.GlobalTransform.Origin);
+                if (nn == "GuitarPick") pts.Add(nd.GlobalTransform * new Vector3(0f, 0f, 0.0135f));
+            }
+        if (inst is not null) pts.Add(inst.GlobalTransform.Origin);
+        return pts.ToArray();
+    }
+
+    private void AccumulateLeadEvent(StagePerformer a, int style, int note, LeadStats st)
+    {
+        Vector3 fit = LeadFitFor(style);
+        GMeasure m = MeasureGuitar(a);
+        int active = InstrumentPerformance.LeadNoteFingers[note];
+        Vector3 fretTarget = InstrumentPerformance.LeadFretPoint(InstrumentPerformance.LeadNoteStrings[note], InstrumentPerformance.LeadNoteFrets[note], fit);
+        Vector3 pickTarget = InstrumentPerformance.LeadPickPoint(InstrumentPerformance.LeadNoteStrings[note], fit);
+        float ferr = m.Fingers[active].DistanceTo(fretTarget);
+        float perr = m.PickTip.DistanceTo(pickTarget);
+        st.MaxFretErr = Mathf.Max(st.MaxFretErr, ferr);
+        st.MaxPickErr = Mathf.Max(st.MaxPickErr, perr);
+        st.PadOk &= m.PickVisible && m.PadGap >= 0.004f && m.PadGap <= 0.022f;
+        st.PickVisible &= m.PickVisible;
+        for (var f = 0; f < 4; f++)
+        {
+            st.MinFingerY = Mathf.Min(st.MinFingerY, m.Fingers[f].Y);
+            if (f != active) st.MinClear = Mathf.Min(st.MinClear, m.Fingers[f].Y - fit.X);
+        }
+        st.MinSep = Mathf.Min(st.MinSep, MinFingerSeparation(m));
+        float hz = LeadHandLocalZ(a);
+        if (float.IsFinite(hz)) { st.MinHandZ = Mathf.Min(st.MinHandZ, hz); st.MaxHandZ = Mathf.Max(st.MaxHandZ, hz); }
+        st.Finite &= AllFinite(LeadSnapshot(a));
+        st.Events++;
+        if (ferr > 0.005f || perr > 0.005f || !m.PickVisible || m.PadGap < 0.004f || m.PadGap > 0.022f
+            || m.Fingers[active].Y < fit.X - 0.003f)
+            st.Fails++;
+    }
+
+    private bool LeadStatsPass(LeadStats st, Vector3 fit, bool requireRange)
+    {
+        bool ok = st.Events == InstrumentPerformance.LeadNoteTimes.Length && st.Fails == 0
+            && st.MaxFretErr <= 0.005f && st.MaxPickErr <= 0.005f
+            && st.MinClear >= 0.006f && st.MinSep >= 0.012f && st.MinFingerY >= fit.X - 0.002f
+            && st.PadOk && st.PickVisible && st.Finite;
+        // No penetration: active fingertip sits at the plane; allow tiny solver slack.
+        if (requireRange) ok &= (st.MaxHandZ - st.MinHandZ) >= 0.10f;
+        return ok;
+    }
+
+    private string LeadStatsDetail(LeadStats st) =>
+        $"events={st.Events} fails={st.Fails} fretErr={st.MaxFretErr * 1000f:0.0}mm pickErr={st.MaxPickErr * 1000f:0.0}mm "
+        + $"minClear={st.MinClear * 1000f:0.0}mm minSep={st.MinSep * 1000f:0.0}mm minFingerY={st.MinFingerY * 1000f:0.0}mm "
+        + $"padOk={st.PadOk} pickVis={st.PickVisible} finite={st.Finite} handZ=[{st.MinHandZ:0.000},{st.MaxHandZ:0.000}]";
+
+    private async System.Threading.Tasks.Task VerifyLeadEvents(CharacterAppearance look, int style, string label, bool capture)
+    {
+        var a = await Spawn(look, 1, style, 120f, true);
+        var st = new LeadStats();
+        float sim = 0f;
+        Vector3 fit = LeadFitFor(style);
+        string[] cams = { "upper", "front", "fret_top", "pick_close" };
+        for (var i = 0; i < InstrumentPerformance.LeadNoteTimes.Length; i++)
+        {
+            float t = InstrumentPerformance.LeadNoteTimes[i];
+            AdvanceTo(a, sim, t);
+            sim = t;
+            AccumulateLeadEvent(a, style, i, st);
+            if (capture && i == 9) await CaptureLeadViews(a, t, $"{label}_n{i}", cams);
+        }
+        Check($"{label}.events", LeadStatsPass(st, fit, true), LeadStatsDetail(st));
+        await Drop(a);
+    }
+
+    private async System.Threading.Tasks.Task VerifyLeadContinuity(CharacterAppearance look)
+    {
+        var a = await Spawn(look, 1, 0, 120f, true);
+        var st = new LeadStats();
+        float[] snap0 = LeadSnapshot(a);
+        Vector3[] kp = LeadKeyPoints(a);
+        float maxTipStep = 0f, maxPickStep = 0f, maxOtherStep = 0f;
+        bool finite = AllFinite(snap0);
+        for (var i = 1; i <= 962; i++)
+        {
+            a.Update(1f / 120f);
+            float[] snap = LeadSnapshot(a);
+            finite &= AllFinite(snap);
+            Vector3[] next = LeadKeyPoints(a);
+            int n = Mathf.Min(kp.Length, next.Length);
+            for (var k = 0; k < n; k++)
+            {
+                float step = kp[k].DistanceTo(next[k]);
+                if (k < 10) maxTipStep = Mathf.Max(maxTipStep, step);
+                else if (k == 20) maxPickStep = Mathf.Max(maxPickStep, step);
+                else maxOtherStep = Mathf.Max(maxOtherStep, step);
+            }
+            if (i == 960)
+            {
+                // t = 8: must equal the loop start, and the next step must equal a fresh actor at 1/120.
+                float loopDiff = SnapshotDiff(snap0, snap);
+                var fresh1 = await Spawn(look, 1, 0, 120f, true);
+                AdvanceTo(fresh1, 0f, 1f / 120f);
+                float[] snap8 = snap;
+                a.Update(1f / 120f);
+                float[] snapAfter = LeadSnapshot(a);
+                float stepAfter = SnapshotDiff(snap8, snapAfter);
+                float wrapDiff = SnapshotDiff(snapAfter, LeadSnapshot(fresh1));
+                Check("lead.continuity",
+                    finite && loopDiff <= 1e-3f && wrapDiff <= 1e-3f && maxTipStep <= 0.03f && maxOtherStep <= 0.03f && maxPickStep <= 0.03f && stepAfter <= 0.03f,
+                    $"finite={finite} loopDiff={loopDiff:0.000000} wrapDiff={wrapDiff:0.000000} maxTipStep={maxTipStep * 1000f:0.0}mm maxPickStep={maxPickStep * 1000f:0.0}mm maxOtherStep={maxOtherStep * 1000f:0.0}mm wrapStep={stepAfter * 1000f:0.0}mm");
+                await Drop(fresh1);
+                break;
+            }
+            kp = next;
+        }
+        await Drop(a);
+    }
+
+    private async System.Threading.Tasks.Task VerifyLeadStrokes(CharacterAppearance look)
+    {
+        var a = await Spawn(look, 1, 0, 120f, true);
+        Vector3 fit = LeadFitFor(0);
+        float[] xDev = new float[InstrumentPerformance.LeadNoteTimes.Length];
+        bool finite = true;
+        float minHover = 9f, minX = 9f, maxX = -9f;
+        float prevX = 0f, maxStepX = 0f;
+        bool havePrev = false;
+        for (var i = 0; i <= 960; i++)
+        {
+            if (i > 0) a.Update(1f / 120f);
+            float t = i / 120f;
+            GMeasure m = MeasureGuitar(a);
+            finite &= IsFiniteVec(m.PickTip);
+            minX = Mathf.Min(minX, m.PickTip.X);
+            maxX = Mathf.Max(maxX, m.PickTip.X);
+            if (havePrev) maxStepX = Mathf.Max(maxStepX, Mathf.Abs(m.PickTip.X - prevX));
+            prevX = m.PickTip.X;
+            havePrev = true;
+            bool nearEvent = false;
+            for (var n = 0; n < InstrumentPerformance.LeadNoteTimes.Length; n++)
+            {
+                float dt = t - InstrumentPerformance.LeadNoteTimes[n];
+                if (dt > 4f) dt -= 8f; else if (dt < -4f) dt += 8f;
+                if (Mathf.Abs(dt) <= 0.04f)
+                {
+                    nearEvent = true;
+                    float targetX = InstrumentPerformance.LeadStringX(InstrumentPerformance.LeadNoteStrings[n], InstrumentPerformance.LeadPickAreaZ, fit);
+                    xDev[n] = Mathf.Max(xDev[n], Mathf.Abs(m.PickTip.X - targetX));
+                }
+            }
+            if (!nearEvent) minHover = Mathf.Min(minHover, m.PickTip.Y - fit.X);
+        }
+        float maxDev = 0f;
+        foreach (float d in xDev) maxDev = Mathf.Max(maxDev, d);
+        Check("lead.strokes.compact", finite && maxDev <= 0.005f && minHover >= 0.010f && (maxX - minX) <= 0.065f && maxStepX <= 0.012f,
+            $"maxPerNoteXDev={maxDev * 1000f:0.0}mm hoverMin={minHover * 1000f:0.0}mm pickX=[{minX:0.000},{maxX:0.000}] maxXStep={maxStepX * 1000f:0.0}mm");
+        await Drop(a);
+    }
+
+    private async System.Threading.Tasks.Task VerifyLeadTempo(CharacterAppearance look)
+    {
+        float[] times = { 0.125f, 0.75f, 1.4f, 2.4f, 4.375f, 6.7f };
+        foreach (float t in times)
+        {
+            float[]? reference = null;
+            float maxDiff = 0f;
+            foreach (float bpm in new[] { 120f, 60f, 240f })
+            {
+                var a = await Spawn(look, 1, 0, bpm, true);
+                float phys = t * 120f / bpm;
+                float elapsed = 0f;
+                while (elapsed < phys - 1e-6f)
+                {
+                    float dt = Mathf.Min(1f / 120f, phys - elapsed);
+                    a.Update(dt);
+                    elapsed += dt;
+                }
+                float[] snap = LeadSnapshot(a);
+                if (reference is null) reference = snap;
+                else maxDiff = Mathf.Max(maxDiff, SnapshotDiff(reference, snap));
+                await Drop(a);
+            }
+            Check($"lead.tempo.t{t:0.000}", maxDiff <= 1e-3f, $"maxTransformDiff={maxDiff:0.000000}");
+        }
+    }
+
+    private async System.Threading.Tasks.Task VerifyLeadBodies(CharacterAppearance look)
+    {
+        for (var g = 0; g <= 1; g++)
+            for (var b = 0; b <= 2; b++)
+            {
+                var bl = new CharacterAppearance((byte)g, (byte)b, 1, 0, 0, 0, 0, 0);
+                var a = await Spawn(bl, 1, 0, 120f, true);
+                var st = new LeadStats();
+                float sim = 0f;
+                for (var i = 0; i < InstrumentPerformance.LeadNoteTimes.Length; i++)
+                {
+                    float t = InstrumentPerformance.LeadNoteTimes[i];
+                    AdvanceTo(a, sim, t);
+                    sim = t;
+                    AccumulateLeadEvent(a, 0, i, st);
+                }
+                Check($"lead.body.g{g}b{b}", LeadStatsPass(st, LeadFitFor(0), false), LeadStatsDetail(st));
+                AdvanceTo(a, sim, 4.5f);
+                await CaptureLeadViews(a, 4.5f, $"lead_body_g{g}b{b}", new[] { "upper", "full", "fret_front", "pick_close" });
+                await Drop(a);
+            }
+        // Worst-clearance outfits (thick and thin layers) for both genders.
+        var outfitCases = new[]
+        {
+            (new CharacterAppearance(0, 1, 1, 0, 0, 0, 0, 0), "male_outfit1"),
+            (new CharacterAppearance(0, 1, 2, 0, 0, 0, 0, 0), "male_outfit2"),
+            (new CharacterAppearance(1, 1, 5, 0, 0, 0, 0, 0), "female_outfit5"),
+            (new CharacterAppearance(1, 1, 2, 0, 0, 0, 0, 0), "female_outfit2"),
+        };
+        foreach (var (ol, tag) in outfitCases)
+        {
+            var a = await Spawn(ol, 1, 0, 120f, true);
+            var st = new LeadStats();
+            float sim = 0f;
+            for (var i = 0; i < InstrumentPerformance.LeadNoteTimes.Length; i++)
+            {
+                float t = InstrumentPerformance.LeadNoteTimes[i];
+                AdvanceTo(a, sim, t);
+                sim = t;
+                AccumulateLeadEvent(a, 0, i, st);
+            }
+            Check($"lead.outfit.{tag}", LeadStatsPass(st, LeadFitFor(0), false), LeadStatsDetail(st));
+            AdvanceTo(a, sim, 4.5f);
+            await CaptureLeadViews(a, 4.5f, $"lead_{tag}", new[] { "upper", "full", "side", "fret_front", "pick_close" });
+            await Drop(a);
+        }
+    }
+
+    private async System.Threading.Tasks.Task VerifyLeadStateChanges(CharacterAppearance look)
+    {
+        var leadFresh = await Spawn(look, 1, 0, 120f, true);
+        var rhythmFresh = await Spawn(look, 1, 0, 120f, false);
+        AdvanceTo(leadFresh, 0f, 0.40f);
+        AdvanceTo(rhythmFresh, 0f, 0.40f);
+        var leadRef = LeadSnapshot(leadFresh);
+        var rhythmRef = LeadSnapshot(rhythmFresh);
+        bool freshProps = LeadPropsOk(leadFresh, true, true, out string pf1);
+        Check("lead.state.fresh_lead", AllFinite(leadRef) && freshProps, pf1);
+
+        var sw = await Spawn(look, 1, 0, 120f, false);
+        AdvanceTo(sw, 0f, 0.40f);
+        sw.Perf.SetElectricLead(true);
+        AdvanceTo(sw, 0f, 0.40f);
+        float diffToLead = SnapshotDiff(LeadSnapshot(sw), leadRef);
+        bool propsLead = LeadPropsOk(sw, true, true, out string pf2);
+        sw.Perf.SetElectricLead(false);
+        AdvanceTo(sw, 0f, 0.40f);
+        float diffBack = SnapshotDiff(LeadSnapshot(sw), rhythmRef);
+        bool propsBack = LeadPropsOk(sw, true, true, out string pf3);
+        Check("lead.state.rhythm_lead_rhythm", diffToLead <= 1e-3f && diffBack <= 1e-3f && propsLead && propsBack && AllFinite(LeadSnapshot(sw)),
+            $"toLead={diffToLead:0.000000} back={diffBack:0.000000} props={pf2}/{pf3}");
+
+        // Lead electric -> acoustic -> bass -> drums -> electric Lead.
+        var e = await Spawn(look, 1, 0, 120f, true);
+        AdvanceTo(e, 0f, 0.40f);
+        e.Perf.SetInstrument(2);
+        await WaitFrames(1);
+        AdvanceTo(e, 0f, 0.40f);
+        var fa = await Spawn(look, 2, 0, 120f, false);
+        AdvanceTo(fa, 0f, 0.40f);
+        float dA = SnapshotDiff(LeadSnapshot(e), LeadSnapshot(fa));
+        bool pa = LeadPropsOk(e, true, true, out string pfa);
+        Check("lead.state.to_acoustic", dA <= 1e-3f && pa && AllFinite(LeadSnapshot(e)), $"diff={dA:0.000000} {pfa}");
+        await Drop(fa);
+
+        e.Perf.SetInstrument(3);
+        await WaitFrames(1);
+        AdvanceTo(e, 0f, 0.40f);
+        var fb = await Spawn(look, 3, 0, 120f, false);
+        AdvanceTo(fb, 0f, 0.40f);
+        float dB = SnapshotDiff(LeadSnapshot(e), LeadSnapshot(fb));
+        bool pb = LeadPropsOk(e, false, true, out string pfb);
+        Check("lead.state.to_bass", dB <= 1e-3f && pb && AllFinite(LeadSnapshot(e)), $"diff={dB:0.000000} {pfb}");
+        await Drop(fb);
+
+        e.Perf.SetInstrument(4);
+        await WaitFrames(1);
+        AdvanceTo(e, 0f, 0.50f);
+        var fd = await Spawn(look, 4, 0, 120f, false);
+        AdvanceTo(fd, 0f, 0.50f);
+        float dD = SnapshotDiff(LeadSnapshot(e), LeadSnapshot(fd));
+        bool pd = LeadPropsOk(e, false, false, out string pfd);
+        Check("lead.state.to_drums", dD <= 1e-3f && pd && AllFinite(LeadSnapshot(e)), $"diff={dD:0.000000} {pfd}");
+        await Drop(fd);
+
+        e.Perf.SetInstrument(1);
+        await WaitFrames(1);
+        AdvanceTo(e, 0f, 0.40f);
+        float dBack = SnapshotDiff(LeadSnapshot(e), leadRef);
+        bool pe = LeadPropsOk(e, true, true, out string pfe);
+        Check("lead.state.back_to_electric_lead", dBack <= 1e-3f && pe && AllFinite(LeadSnapshot(e)), $"diff={dBack:0.000000} {pfe}");
+
+        // Style + colour change while in Lead.
+        var st = await Spawn(look, 1, 1, 120f, true);
+        AdvanceTo(st, 0f, 0.40f);
+        st.Perf.SetInstrumentStyle(3);
+        st.Perf.SetInstrumentColor(2);
+        await WaitFrames(1);
+        AdvanceTo(st, 0f, 0.40f);
+        var fs = await Spawn(look, 1, 3, 120f, true, 2);
+        AdvanceTo(fs, 0f, 0.40f);
+        float dS = SnapshotDiff(LeadSnapshot(st), LeadSnapshot(fs));
+        bool ps = LeadPropsOk(st, true, true, out string pfs);
+        Check("lead.state.style_colour", dS <= 1e-3f && ps && AllFinite(LeadSnapshot(st)), $"diff={dS:0.000000} {pfs}");
+
+        // Reattach clean.
+        Node3D? ch = FindCharacterRoot(st);
+        if (ch is not null)
+        {
+            st.Perf.AttachCharacter(ch);
+            await WaitFrames(1);
+            AdvanceTo(st, 0f, 0.40f);
+            float dR = SnapshotDiff(LeadSnapshot(st), LeadSnapshot(fs));
+            bool pr = LeadPropsOk(st, true, true, out string pfr);
+            Check("lead.state.reattach_clean", dR <= 1e-3f && pr && AllFinite(LeadSnapshot(st)), $"diff={dR:0.000000} {pfr}");
+        }
+        else Check("lead.state.reattach_clean", false, "character root not found");
+        await Drop(fs);
+
+        // Two simultaneous electric performers with different modes.
+        var dualR = await Spawn(look, 1, 0, 120f, false);
+        var dualL = await Spawn(look, 1, 0, 120f, true);
+        AdvanceTo(dualR, 0f, 0.75f);
+        AdvanceTo(dualL, 0f, 0.75f);
+        var dfR = await Spawn(look, 1, 0, 120f, false);
+        var dfL = await Spawn(look, 1, 0, 120f, true);
+        AdvanceTo(dfR, 0f, 0.75f);
+        AdvanceTo(dfL, 0f, 0.75f);
+        float dR1 = SnapshotDiff(LeadSnapshot(dualR), LeadSnapshot(dfR));
+        float dL1 = SnapshotDiff(LeadSnapshot(dualL), LeadSnapshot(dfL));
+        float dRL = SnapshotDiff(LeadSnapshot(dualR), LeadSnapshot(dualL));
+        bool pR = LeadPropsOk(dualR, true, true, out string pdr);
+        bool pL = LeadPropsOk(dualL, true, true, out string pdl);
+        Check("lead.state.two_performers", dR1 <= 1e-3f && dL1 <= 1e-3f && dRL > 1e-3f && pR && pL,
+            $"rhythmDiff={dR1:0.000000} leadDiff={dL1:0.000000} modesDiffer={dRL:0.000000} {pdr}/{pdl}");
+
+        await Drop(sw);
+        await Drop(e);
+        await Drop(st);
+        await Drop(dualR);
+        await Drop(dualL);
+        await Drop(dfR);
+        await Drop(dfL);
+        await Drop(leadFresh);
+        await Drop(rhythmFresh);
+    }
+
+    private async System.Threading.Tasks.Task CaptureLeadViews(StagePerformer actor, float t, string tag, string[] cams)
+    {
+        Vector3 root = actor.Root.GlobalPosition;
+        bool W(string key) => cams is null || Array.IndexOf(cams, key) >= 0;
+        // Fixed root-anchored cameras; never hand-parented.
+        if (W("front")) await Shot($"{tag}_front", root + new Vector3(0f, 1.28f, 1.65f), root + new Vector3(0f, 1.14f, 0.10f), 36f);
+        if (W("threequarter")) await Shot($"{tag}_threequarter", root + new Vector3(0.95f, 1.38f, 1.48f), root + new Vector3(0.02f, 1.12f, 0.12f), 36f);
+        if (W("side")) await Shot($"{tag}_side", root + new Vector3(1.80f, 1.28f, 0.30f), root + new Vector3(0.02f, 1.12f, 0.12f), 36f);
+        if (W("upper")) await Shot($"{tag}_upper", root + new Vector3(0f, 1.38f, 1.12f), root + new Vector3(0f, 1.18f, 0.12f), 32f);
+        if (W("full")) await Shot($"{tag}_full", root + new Vector3(0.85f, 1.35f, 2.35f), root + new Vector3(0f, 0.86f, 0.05f), 42f);
+        if (W("fret_front")) await Shot($"{tag}_fret_front", root + new Vector3(0.62f, 1.24f, 0.90f), root + new Vector3(0.24f, 1.11f, 0.10f), 28f);
+        if (W("fret_back")) await Shot($"{tag}_fret_back", root + new Vector3(0.86f, 1.36f, -0.42f), root + new Vector3(0.28f, 1.11f, 0.10f), 30f);
+        if (W("fret_top")) await Shot($"{tag}_fret_top", root + new Vector3(0.40f, 1.92f, 0.55f), root + new Vector3(0.24f, 1.10f, 0.10f), 32f);
+        if (W("pick_close")) await Shot($"{tag}_pick_close", root + new Vector3(0.24f, 1.30f, 0.52f), root + new Vector3(-0.06f, 1.06f, 0.225f), 26f);
+    }
+
+    private async System.Threading.Tasks.Task CaptureLeadStrip(CharacterAppearance look, float tStart, int count, string[] cams, string tag, int style = 0, bool electricLead = true)
+    {
+        var a = await Spawn(look, 1, style, 120f, electricLead);
+        if (tStart > 0f) AdvanceTo(a, 0f, tStart);
+        for (var i = 0; i < count; i++)
+        {
+            if (i > 0) a.Update(1f / 120f);
+            await CaptureLeadViews(a, tStart + i / 120f, $"{tag}_{i:00}", cams);
+        }
+        await Drop(a);
+    }
+
+    private async System.Threading.Tasks.Task CaptureLeadSequences(CharacterAppearance look)
+    {
+        string[] strip = { "upper", "fret_front", "pick_close" };
+        string[] wrap = { "upper", "fret_front" };
+        await CaptureLeadStrip(look, 0.125f - 3f / 120f, 8, strip, "lead_seq_attack");
+        await CaptureLeadStrip(look, 0.205f - 3f / 120f, 8, strip, "lead_seq_release");
+        await CaptureLeadStrip(look, 2.74f, 32, strip, "lead_seq_fast_run_crossing");
+        await CaptureLeadStrip(look, 1.90f, 16, strip, "lead_seq_shift_low_mid");
+        await CaptureLeadStrip(look, 4.00f, 18, strip, "lead_seq_shift_mid_high");
+        await CaptureLeadStrip(look, 5.90f, 22, strip, "lead_seq_shift_high_low");
+        await CaptureLeadStrip(look, 1.20f, 16, strip, "lead_seq_vibrato");
+        await CaptureLeadStrip(look, 2.05f, 16, strip, "lead_seq_bend");
+        await CaptureLeadStrip(look, 7.45f, 18, strip, "lead_seq_pause_phrase");
+        await CaptureLeadStrip(look, 7.80f, 48, wrap, "lead_seq_loop_wrap");
+        // Rhythm -> Lead -> Rhythm switch strips at fixed root-anchored cameras.
+        var sw = await Spawn(look, 1, 0, 120f, false);
+        AdvanceTo(sw, 0f, 0.40f);
+        for (var i = 0; i < 3; i++) { if (i > 0) sw.Update(1f / 120f); await CaptureLeadViews(sw, 0.40f + i / 120f, $"lead_seq_mode_rhythm_a_{i:00}", strip); }
+        sw.Perf.SetElectricLead(true);
+        AdvanceTo(sw, 0f, 0.40f);
+        for (var i = 0; i < 3; i++) { if (i > 0) sw.Update(1f / 120f); await CaptureLeadViews(sw, 0.40f + i / 120f, $"lead_seq_mode_lead_{i:00}", strip); }
+        sw.Perf.SetElectricLead(false);
+        AdvanceTo(sw, 0f, 0.40f);
+        for (var i = 0; i < 3; i++) { if (i > 0) sw.Update(1f / 120f); await CaptureLeadViews(sw, 0.40f + i / 120f, $"lead_seq_mode_rhythm_b_{i:00}", strip); }
+        await Drop(sw);
+        // All seven electric styles at a representative contact and both genders x bodies.
+        for (var style = 0; style < 7; style++)
+        {
+            var a = await Spawn(look, 1, style, 120f, true);
+            AdvanceTo(a, 0f, 4.5f);
+            await CaptureLeadViews(a, 4.5f, $"lead_style{style}", new[] { "upper", "fret_top", "pick_close" });
+            await Drop(a);
+        }
+    }
+
+    private async System.Threading.Tasks.Task RunLeadOnly(CharacterAppearance look)
+    {
+        _anchor.Clear();
+        GD.Print("LEAD MATRIX START");
+        await VerifyLeadContinuity(look);
+        await VerifyLeadEvents(look, 0, "lead.base", true);
+        await VerifyLeadStrokes(look);
+        for (var style = 0; style < 7; style++)
+            await VerifyLeadEvents(look, style, $"lead.style{style}", true);
+        await VerifyLeadBodies(look);
+        await VerifyLeadTempo(look);
+        await VerifyLeadStateChanges(look);
+        await CaptureLeadSequences(look);
+        GD.Print($"LEAD SUMMARY passed={_checksPassed} failed={_checksFailed}");
         GetTree().Quit(_checksFailed > 0 ? 1 : 0);
     }
 

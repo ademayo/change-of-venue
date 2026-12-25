@@ -20,6 +20,7 @@ public sealed class StagePerformer
     public readonly int InstrumentStyle;
     public readonly int Mic;
     public readonly int InstrumentColor;
+    public readonly bool ElectricLead;
     public InstrumentPerformance Perf { get; }
 
     private readonly Dictionary<string, MeshInstance3D> _meshes = new();
@@ -28,7 +29,7 @@ public sealed class StagePerformer
     private int _headBone = -1;
     private Node3D? _character;
 
-    public StagePerformer(Node parent, CharacterAppearance look, string name, int instrument, int instrumentStyle = 0, int mic = -1, int instrumentColor = 0)
+    public StagePerformer(Node parent, CharacterAppearance look, string name, int instrument, int instrumentStyle = 0, int mic = -1, int instrumentColor = 0, bool electricLead = false)
     {
         Look = look.IsValid ? look : new CharacterAppearance(0, 0, 1, 0, 0, 0, 0, 0);
         Name = name;
@@ -36,9 +37,11 @@ public sealed class StagePerformer
         InstrumentStyle = InstrumentCatalog.Clamp(instrument, instrumentStyle);
         Mic = mic < 0 ? (instrument == 0 ? 1 : 0) : Mathf.Clamp(mic, 0, 1);
         InstrumentColor = Mathf.Clamp(instrumentColor, 0, 5);
+        ElectricLead = electricLead;
         Root = new Node3D { Name = "Performer_" + name.Replace(" ", "_") };
         parent.AddChild(Root);
         Perf = new InstrumentPerformance(Root);
+        Perf.SetElectricLead(ElectricLead);
         LoadCharacter();
     }
 
