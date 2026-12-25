@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bdgt0xhhbqc5h"
-path="res://.godot/imported/SpecialElite-Regular.ttf-6b55a0e4e06225e6491057075bec14bf.fontdata"
+uid="uid://c8xrvamws8af1"
+path="res://.godot/imported/AlfaSlabOne-Regular.ttf-642a9bf4056ea06e5647e261e6852d23.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/SpecialElite-Regular.ttf"
-dest_files=["res://.godot/imported/SpecialElite-Regular.ttf-6b55a0e4e06225e6491057075bec14bf.fontdata"]
+source_file="res://assets/fonts/AlfaSlabOne-Regular.ttf"
+dest_files=["res://.godot/imported/AlfaSlabOne-Regular.ttf-642a9bf4056ea06e5647e261e6852d23.fontdata"]
 
 [params]
 

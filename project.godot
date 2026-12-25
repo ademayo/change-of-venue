@@ -11,10 +11,14 @@ config_version=5
 [application]
 
 config/name="Change of Venue"
+config/icon="res://assets/ui/app_icon.png"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.7", "C#")
-boot_splash/bg_color=Color(0.03, 0.028, 0.04, 1)
-boot_splash/show_image=false
+boot_splash/bg_color=Color(0.059, 0.129, 0.11, 1)
+boot_splash/show_image=true
+boot_splash/image="res://assets/ui/splash_screen.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
 
 [display]
 

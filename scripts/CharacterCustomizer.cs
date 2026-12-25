@@ -48,15 +48,15 @@ public partial class CharacterCustomizer : Node3D
     private static readonly string[] AccessoryNames = { "None", "Glasses", "Shades", "Headphones" };
     private static readonly string[] AccessoryFiles = { "", "Glasses", "Sunglasses", "Headphones" };
 
-    private readonly Color _ink = new("#071416");
-    private readonly Color _black = new("#000000");
-    private readonly Color _bone = new("#e8dfc8");
-    private readonly Color _amber = new("#e0a23c");
-    private readonly Color _teal = new("#2e6f6c");
-    private readonly Color _dusk = new("#8a9a96");
-    private readonly Color _hairline = new("#223b3c");
+    private readonly Color _ink = new("#0F211C");
+    private readonly Color _black = new("#17332B");
+    private readonly Color _bone = new("#F2E9D8");
+    private readonly Color _amber = new("#F47049");
+    private readonly Color _teal = new("#8FC7E8");
+    private readonly Color _dusk = new("#9FB5A9");
+    private readonly Color _hairline = new("#355F50");
 
-    private FontFile _sans, _type;
+    private FontFile _sans, _type, _label;
     private Camera3D? _cam;
 
     private Button[] _genderBtns, _bodyBtns, _outfitBtns, _accessoryBtns, _hairBtns, _hairColorBtns, _skinBtns, _instrumentBtns, _micBtns, _instColourBtns;
@@ -99,8 +99,9 @@ public partial class CharacterCustomizer : Node3D
 
     public override void _Ready()
     {
-        _sans = GD.Load<FontFile>("res://assets/fonts/InterTight.ttf");
-        _type = GD.Load<FontFile>("res://assets/fonts/SpecialElite-Regular.ttf");
+        _sans = GD.Load<FontFile>("res://assets/fonts/FiraSans-Regular.ttf");
+        _type = GD.Load<FontFile>("res://assets/fonts/AlfaSlabOne-Regular.ttf");
+        _label = GD.Load<FontFile>("res://assets/fonts/FiraSans-SemiBold.ttf");
 
         _identity = PlayerIdentity.Load();
         ApplyIdentity();
@@ -258,9 +259,9 @@ public partial class CharacterCustomizer : Node3D
         root.AddChild(vbox);
 
         var kicker = new Label { Text = "CHANGE OF VENUE" };
-        kicker.AddThemeFontOverride("font", _type);
+        kicker.AddThemeFontOverride("font", _label);
         kicker.AddThemeFontSizeOverride("font_size", 12);
-        kicker.AddThemeColorOverride("font_color", _amber);
+        kicker.AddThemeColorOverride("font_color", _teal);
         vbox.AddChild(kicker);
 
         _wordLabel = new Label { Text = "CHARACTER CUSTOMIZER" };
@@ -665,7 +666,7 @@ public partial class CharacterCustomizer : Node3D
     private Label RowLabel(string text)
     {
         var l = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center };
-        l.AddThemeFontOverride("font", _type);
+        l.AddThemeFontOverride("font", _label);
         l.AddThemeFontSizeOverride("font_size", 12);
         l.AddThemeColorOverride("font_color", _dusk);
         return l;
@@ -880,7 +881,7 @@ public partial class CharacterCustomizer : Node3D
             pressed.BorderColor = _amber;
             var focus = (StyleBoxFlat)sb.Duplicate();
             focus.SetBorderWidthAll(2);
-            focus.BorderColor = _bone;
+            focus.BorderColor = _teal;
             b.AddThemeStyleboxOverride("pressed", pressed);
             b.AddThemeStyleboxOverride("focus", focus);
             b.Pressed += () => onPick(idx);
@@ -926,7 +927,7 @@ public partial class CharacterCustomizer : Node3D
         normal.SetBorderWidthAll(1);
         normal.BorderColor = _hairline;
         var focus = (StyleBoxFlat)normal.Duplicate();
-        focus.BorderColor = _amber;
+        focus.BorderColor = _teal;
         edit.AddThemeStyleboxOverride("normal", normal);
         edit.AddThemeStyleboxOverride("focus", focus);
         edit.AddThemeFontOverride("font", _sans);
@@ -953,7 +954,7 @@ public partial class CharacterCustomizer : Node3D
         var focus = new StyleBoxFlat
         {
             BgColor = new Color(0, 0, 0, 0),
-            BorderColor = _bone,
+            BorderColor = _teal,
             CornerRadiusTopLeft = 2,
             CornerRadiusTopRight = 2,
             CornerRadiusBottomLeft = 2,
@@ -970,8 +971,8 @@ public partial class CharacterCustomizer : Node3D
         b.AddThemeStyleboxOverride("focus", focus);
         b.AddThemeStyleboxOverride("disabled", disabled);
         b.AddThemeColorOverride("font_color", _ink);
-        b.AddThemeColorOverride("font_hover_color", _bone);
-        b.AddThemeColorOverride("font_pressed_color", _bone);
+        b.AddThemeColorOverride("font_hover_color", _ink);
+        b.AddThemeColorOverride("font_pressed_color", _ink);
         b.AddThemeColorOverride("font_focus_color", _ink);
         b.AddThemeColorOverride("font_disabled_color", _dusk);
     }
@@ -993,7 +994,7 @@ public partial class CharacterCustomizer : Node3D
 
         var hover = (StyleBoxFlat)normal.Duplicate();
         hover.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.07f);
-        hover.BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.22f);
+        hover.BorderColor = _amber;
 
         var pressed = (StyleBoxFlat)normal.Duplicate();
         pressed.BgColor = _amber;
@@ -1002,7 +1003,7 @@ public partial class CharacterCustomizer : Node3D
         var focus = new StyleBoxFlat
         {
             BgColor = new Color(0, 0, 0, 0),
-            BorderColor = _bone,
+            BorderColor = _teal,
             CornerRadiusTopLeft = 2,
             CornerRadiusTopRight = 2,
             CornerRadiusBottomLeft = 2,
@@ -1043,7 +1044,7 @@ public partial class CharacterCustomizer : Node3D
         pressed.BorderColor = _amber;
         b.AddThemeStyleboxOverride("pressed", pressed);
         var focus = (StyleBoxFlat)sb.Duplicate();
-        focus.BorderColor = _bone;
+        focus.BorderColor = _teal;
         b.AddThemeStyleboxOverride("focus", focus);
     }
 

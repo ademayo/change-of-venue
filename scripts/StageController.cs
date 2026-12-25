@@ -13,16 +13,17 @@ public partial class StageController : Node3D
 
     private readonly CharacterCustomizer _host;
     private readonly Camera3D _cam;
-    private readonly FontFile _sans = GD.Load<FontFile>("res://assets/fonts/InterTight.ttf");
-    private readonly FontFile _type = GD.Load<FontFile>("res://assets/fonts/SpecialElite-Regular.ttf");
+    private readonly FontFile _sans = GD.Load<FontFile>("res://assets/fonts/FiraSans-Regular.ttf");
+    private readonly FontFile _type = GD.Load<FontFile>("res://assets/fonts/AlfaSlabOne-Regular.ttf");
+    private readonly FontFile _label = GD.Load<FontFile>("res://assets/fonts/FiraSans-SemiBold.ttf");
 
-    private readonly Color _ink = new("#071416");
-    private readonly Color _black = new("#000000");
-    private readonly Color _bone = new("#e8dfc8");
-    private readonly Color _amber = new("#e0a23c");
-    private readonly Color _teal = new("#2e6f6c");
-    private readonly Color _dusk = new("#8a9a96");
-    private readonly Color _hairline = new("#223b3c");
+    private readonly Color _ink = new("#0F211C");
+    private readonly Color _black = new("#17332B");
+    private readonly Color _bone = new("#F2E9D8");
+    private readonly Color _amber = new("#F47049");
+    private readonly Color _teal = new("#8FC7E8");
+    private readonly Color _dusk = new("#9FB5A9");
+    private readonly Color _hairline = new("#355F50");
 
     private static readonly string[] InstrumentNames = { "SINGER", "ELECTRIC", "ACOUSTIC", "BASS", "DRUMS", "KEYS", "DJ" };
     private static readonly int[] DefaultInstruments = { 0, 1, 4, 2, 3, 5 };
@@ -365,36 +366,24 @@ public partial class StageController : Node3D
         col.AddThemeConstantOverride("separation", 10);
         center.AddChild(col);
 
-        Label kicker = Kicker("CHANGE OF VENUE  //  LIVE");
+        Label kicker = Kicker("CHANGE OF VENUE");
         col.AddChild(kicker);
-        Label title = TypeLabel("HOW ARE YOU SHOWING UP TONIGHT?", 30, _bone);
-        col.AddChild(title);
-        Label sub = BodyLabel("Performer books a lineup and a room. Viewer just dresses for the crowd.", 14, _dusk);
-        col.AddChild(sub);
-        col.AddChild(Spacer(18));
+        col.AddChild(Spacer(24));
 
         var cards = new HBoxContainer();
         cards.AddThemeConstantOverride("separation", 22);
         col.AddChild(cards);
-
-        var performerCol = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        performerCol.AddThemeConstantOverride("separation", 8);
-        cards.AddChild(performerCol);
         Button performer = MakeBigButton("PERFORMER", true);
+        performer.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         performer.Pressed += ShowSetup;
-        performerCol.AddChild(performer);
-        performerCol.AddChild(BodyLabel("Book a room for 1–6 players, give each an instrument and a look, then start the show.", 13, _dusk));
-
-        var viewerCol = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        viewerCol.AddThemeConstantOverride("separation", 8);
-        cards.AddChild(viewerCol);
+        cards.AddChild(performer);
         Button viewer = MakeBigButton("VIEWER", false);
+        viewer.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         viewer.Pressed += ShowViewer;
-        viewerCol.AddChild(viewer);
-        viewerCol.AddChild(BodyLabel("Pick your name, outfit, hair, colours and accessories.", 13, _dusk));
+        cards.AddChild(viewer);
 
         col.AddChild(Spacer(26));
-        Label foot = BodyLabel("CHANGE OF VENUE  ·  LOCAL SHOWCASE BUILD  ·  STREAMING, VENUE DISCOVERY & VOICE COME NEXT", 11, _dusk);
+        Label foot = BodyLabel("CHANGE OF VENUE  ·  LOCAL SHOWCASE BUILD", 11, _dusk);
         col.AddChild(foot);
     }
 
@@ -520,8 +509,8 @@ public partial class StageController : Node3D
         vbox.AddThemeConstantOverride("separation", 5);
         _setupPanel.AddChild(vbox);
 
-        Label kicker = Kicker("CHANGE OF VENUE  //  BOOK THE ROOM");
-        kicker.AddThemeColorOverride("font_color", new Color("#38c6bc"));
+        Label kicker = Kicker("CHANGE OF VENUE  //  SETUP");
+        kicker.AddThemeColorOverride("font_color", _teal);
         vbox.AddChild(kicker);
         vbox.AddChild(TypeLabel("PERFORMER SETUP", 24, _bone));
         vbox.AddChild(Spacer(2));
@@ -547,7 +536,7 @@ public partial class StageController : Node3D
         scroll.AddChild(body);
 
         Label sec1 = RowLabel("1  ·  VENUE");
-        sec1.AddThemeColorOverride("font_color", new Color("#38c6bc"));
+        sec1.AddThemeColorOverride("font_color", _teal);
         body.AddChild(sec1);
         _venueBtns = PillButtons(VenueTypes, _venue, SelectVenue, out HBoxContainer venueRow, 11, 4, 5);
         body.AddChild(rowBox(venueRow));
@@ -577,7 +566,7 @@ public partial class StageController : Node3D
         Divider(body);
 
         Label sec2 = RowLabel("2  ·  LINEUP");
-        sec2.AddThemeColorOverride("font_color", new Color("#38c6bc"));
+        sec2.AddThemeColorOverride("font_color", _teal);
         body.AddChild(sec2);
         _countBtns = PillButtons(new[] { "1", "2", "3", "4", "5", "6" }, _count - 1, i => SetPerformerCount(i + 1), out HBoxContainer countRow, 12, 4, 5);
         body.AddChild(InlineRow("PLAYERS", rowBox(countRow)));
@@ -604,7 +593,7 @@ public partial class StageController : Node3D
         _playStyleSection.AddChild(_playStyleLabel);
         _playStyleHost = PillGrid(new[] { "RHYTHM", "LEAD" }, 0, SelectPerformerElectricLead, 2, out _playStyleBtns, 10, 5, 5);
         _playStyleSection.AddChild(_playStyleHost);
-        Label hint = BodyLabel("Pick a player card in the lineup strip below, then Edit Look to change their name, face, outfit, hair, skin and accessories.", 11, _dusk);
+        Label hint = BodyLabel("Select a player below, then Edit Look to change their face, outfit, hair and accessories.", 11, _dusk);
         hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         body.AddChild(Spacer(4));
         body.AddChild(hint);
@@ -638,7 +627,7 @@ public partial class StageController : Node3D
         Place(bottomScrim, 0f, 1f, 1f, 1f, 441f, -472f, 0f, -250f);
         _setupPanel.AddChild(bottomScrim);
 
-        PanelContainer badge = MakeBadge(out _previewBadgeLabel, new Color("#38c6bc"));
+        PanelContainer badge = MakeBadge(out _previewBadgeLabel, new Color(_teal));
         Place(badge, 1f, 0f, 1f, 0f, -218f, 24f, -24f, 58f);
         _setupPanel.AddChild(badge);
 
@@ -646,7 +635,7 @@ public partial class StageController : Node3D
         Place(overlay, 0f, 1f, 1f, 1f, 474f, -366f, -24f, -278f);
         overlay.AddThemeConstantOverride("separation", 2);
         _setupPanel.AddChild(overlay);
-        _bandOverlaySub = BodyLabel("", 11, new Color("#38c6bc"));
+        _bandOverlaySub = BodyLabel("", 11, _teal);
         overlay.AddChild(_bandOverlaySub);
         _bandOverlayTitle = TypeLabel("", 36, _bone);
         _bandOverlayTitle.ClipText = true;
@@ -657,7 +646,7 @@ public partial class StageController : Node3D
         var tray = new Panel { MouseFilter = Control.MouseFilterEnum.Stop };
         var trayStyle = new StyleBoxFlat
         {
-            BgColor = new Color("#101212"),
+            BgColor = new Color("#17332B"),
             BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.1f),
             BorderWidthTop = 1,
         };
@@ -676,7 +665,7 @@ public partial class StageController : Node3D
         trayHeader.AddThemeConstantOverride("separation", 10);
         trayCol.AddChild(trayHeader);
         Label lineKick = Kicker("YOUR LINEUP");
-        lineKick.AddThemeColorOverride("font_color", new Color("#38c6bc"));
+        lineKick.AddThemeColorOverride("font_color", _teal);
         lineKick.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         trayHeader.AddChild(lineKick);
         trayHeader.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
@@ -723,7 +712,7 @@ public partial class StageController : Node3D
             hit.AddThemeStyleboxOverride("normal", empty);
             hit.AddThemeStyleboxOverride("hover", empty);
             hit.AddThemeStyleboxOverride("pressed", empty);
-            var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = new Color("#38c6bc") };
+            var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
             focus.SetBorderWidthAll(2);
             hit.AddThemeStyleboxOverride("focus", focus);
             Place(hit, 0f, 0f, 1f, 1f, 0f, 0f, 0f, 0f);
@@ -741,7 +730,7 @@ public partial class StageController : Node3D
         Place(row, 1f, 0f, 1f, 0f, -640f, 22f, -24f, 62f);
         row.AddThemeConstantOverride("separation", 10);
         _editorHud.AddChild(row);
-        PanelContainer badge = MakeBadge(out _editorBadge, new Color("#e0a23c"));
+        PanelContainer badge = MakeBadge(out _editorBadge, new Color(_amber));
         badge.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         row.AddChild(badge);
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
@@ -1641,7 +1630,7 @@ public partial class StageController : Node3D
     private Label Kicker(string text)
     {
         var l = new Label { Text = text };
-        l.AddThemeFontOverride("font", _type);
+        l.AddThemeFontOverride("font", _label);
         l.AddThemeFontSizeOverride("font_size", 12);
         l.AddThemeColorOverride("font_color", _amber);
         return l;
@@ -1668,7 +1657,7 @@ public partial class StageController : Node3D
     private Label RowLabel(string text)
     {
         var l = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center };
-        l.AddThemeFontOverride("font", _type);
+        l.AddThemeFontOverride("font", _label);
         l.AddThemeFontSizeOverride("font_size", 12);
         l.AddThemeColorOverride("font_color", _dusk);
         return l;
@@ -1785,7 +1774,7 @@ public partial class StageController : Node3D
         normal.CornerRadiusBottomLeft = 2; normal.CornerRadiusBottomRight = 2;
         var hover = (StyleBoxFlat)normal.Duplicate();
         hover.BgColor = _teal;
-        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _bone };
+        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
         focus.CornerRadiusTopLeft = 2; focus.CornerRadiusTopRight = 2;
         focus.CornerRadiusBottomLeft = 2; focus.CornerRadiusBottomRight = 2;
         focus.SetBorderWidthAll(2);
@@ -1799,8 +1788,8 @@ public partial class StageController : Node3D
         b.AddThemeStyleboxOverride("focus", focus);
         b.AddThemeStyleboxOverride("disabled", disabled);
         b.AddThemeColorOverride("font_color", _ink);
-        b.AddThemeColorOverride("font_hover_color", _bone);
-        b.AddThemeColorOverride("font_pressed_color", _bone);
+        b.AddThemeColorOverride("font_hover_color", _ink);
+        b.AddThemeColorOverride("font_pressed_color", _ink);
         b.AddThemeColorOverride("font_focus_color", _ink);
         b.AddThemeColorOverride("font_disabled_color", _dusk);
     }
@@ -1819,11 +1808,11 @@ public partial class StageController : Node3D
         normal.BorderColor = _hairline;
         var hover = (StyleBoxFlat)normal.Duplicate();
         hover.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.07f);
-        hover.BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.22f);
+        hover.BorderColor = _amber;
+        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
         var pressed = (StyleBoxFlat)normal.Duplicate();
         pressed.BgColor = _amber;
         pressed.BorderColor = _amber;
-        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _bone };
         focus.CornerRadiusTopLeft = 2; focus.CornerRadiusTopRight = 2;
         focus.CornerRadiusBottomLeft = 2; focus.CornerRadiusBottomRight = 2;
         focus.SetBorderWidthAll(2);
@@ -1860,7 +1849,7 @@ public partial class StageController : Node3D
         hover.BgColor = _amber;
         var pressed = (StyleBoxFlat)normal.Duplicate();
         pressed.BgColor = new Color(_amber.R, _amber.G, _amber.B, 0.8f);
-        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _bone };
+        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
         focus.SetBorderWidthAll(2);
         b.AddThemeStyleboxOverride("normal", normal);
         b.AddThemeStyleboxOverride("hover", hover);
@@ -1880,7 +1869,7 @@ public partial class StageController : Node3D
         var hover = new StyleBoxFlat { BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.06f) };
         hover.CornerRadiusTopLeft = 3; hover.CornerRadiusTopRight = 3;
         hover.CornerRadiusBottomLeft = 3; hover.CornerRadiusBottomRight = 3;
-        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _bone };
+        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
         focus.SetBorderWidthAll(2);
         b.AddThemeStyleboxOverride("normal", empty);
         b.AddThemeStyleboxOverride("hover", hover);

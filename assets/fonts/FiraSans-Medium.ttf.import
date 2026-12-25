@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://bjyta7ked6sxq"
-path="res://.godot/imported/InterTight.ttf-1087d33a3e04d7eb00062949b7156f7b.fontdata"
+uid="uid://c8xo1jfxoajgw"
+path="res://.godot/imported/FiraSans-Medium.ttf-09694872e51808bcd1cf116b9cec9569.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/InterTight.ttf"
-dest_files=["res://.godot/imported/InterTight.ttf-1087d33a3e04d7eb00062949b7156f7b.fontdata"]
+source_file="res://assets/fonts/FiraSans-Medium.ttf"
+dest_files=["res://.godot/imported/FiraSans-Medium.ttf-09694872e51808bcd1cf116b9cec9569.fontdata"]
 
 [params]
 
