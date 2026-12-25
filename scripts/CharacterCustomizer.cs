@@ -1462,6 +1462,7 @@ public partial class CharacterCustomizer : Node3D
     {
         _outfit = OutfitCatalog.Clamp(index);
         ApplyAll();
+        _performance.SetCharacter(_gender, BodyIndex(), _outfit);
         RefreshUi();
     }
 

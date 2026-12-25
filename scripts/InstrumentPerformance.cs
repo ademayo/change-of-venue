@@ -81,6 +81,11 @@ public sealed class InstrumentPerformance
     private Vector3 _leftMidContact;
     private Vector3 _leftMidOff;
     private float _leftThumbTt = 40f;
+    private readonly Dictionary<int, float> _torsoFront = new();
+    private string _torsoKey = "";
+    private bool _guitarShiftValid;
+    private float _guitarShiftZ;
+    private const float TorsoCell = 0.01f;
 
     // Lead-only state and grip cache (never shares the Rhythm _left* cache).
     private bool _electricLead;
@@ -122,9 +127,12 @@ public sealed class InstrumentPerformance
 
     public void SetCharacter(string gender, int body, int outfit)
     {
+        if (gender == _gender && body == _body && outfit == _outfit) return;
         _gender = gender;
         _body = body;
         _outfit = outfit;
+        _torsoKey = "";
+        _guitarShiftValid = false;
     }
 
     public void AttachCharacter(Node3D characterRoot)
@@ -133,6 +141,8 @@ public sealed class InstrumentPerformance
         _skeletonHost = characterRoot;
         _sk = FindSkeleton(characterRoot);
         _micMouthValid = false;
+        _torsoKey = "";
+        _guitarShiftValid = false;
         _posed.Clear();
         _over.Clear();
         if (_sk is null) return;
@@ -177,6 +187,7 @@ public sealed class InstrumentPerformance
         style = Mathf.Max(0, style);
         if (style == _style) return;
         _style = style;
+        _guitarShiftValid = false;
         if ((_kind == 1 || _kind == 3) && _instrument is not null && GodotObject.IsInstanceValid(_instrument)) LoadInstrument();
     }
 
@@ -210,6 +221,7 @@ public sealed class InstrumentPerformance
         if (kind == 1 || kind == 3) _style = InstrumentCatalog.Clamp(kind, _style);
         _poseTime = 0f;
         _micMouthValid = false;
+        _guitarShiftValid = false;
         _kickPedal = null;
         _kickBeater = null;
         _platterL = null;
@@ -251,6 +263,7 @@ public sealed class InstrumentPerformance
         }
         var file = _kind == 1 || _kind == 3 ? InstrumentCatalog.FileFor(_kind, _style) : Files[_kind];
         _instrumentFile = file;
+        _guitarShiftValid = false;
         if (!_packed.TryGetValue(file, out PackedScene? packed))
         {
             packed = GD.Load<PackedScene>($"res://assets/instruments/{file}.glb");
@@ -472,6 +485,112 @@ public sealed class InstrumentPerformance
             map[pair.Key.AsString()] = new Vector3(d["plane"].AsSingle(), d["nut"].AsSingle(), d["body"].AsSingle());
         }
         return map;
+    }
+
+    // Pushes a guitar-family body in front of the character torso so it rests
+    // against the clothing instead of sinking into it. The torso front profile
+    // is sampled from the character mesh for the current body and outfit; the
+    // instrument body is tested in the same orientation the pose will use.
+    private float GuitarClearanceShift(int variant)
+    {
+        if (_guitarShiftValid) return _guitarShiftZ;
+        _guitarShiftValid = true;
+        _guitarShiftZ = 0f;
+        if (_instrument is null || _sk is null || _skeletonHost is null) return 0f;
+        EnsureTorsoFront();
+        if (_torsoFront.Count == 0) return 0f;
+
+        Vector3 pg = variant switch
+        {
+            0 => new Vector3(-0.105f, 1.030f, 0.175f),
+            1 => new Vector3(-0.108f, 1.010f, 0.160f),
+            _ => new Vector3(-0.110f, 1.000f, 0.175f),
+        };
+        pg.Y *= ShoulderScale();
+        pg.Z += _body switch { 1 => 0.014f, 2 => 0.032f, _ => 0f };
+        float neckUp = variant switch { 0 => 25f, 1 => 23f, _ => 22f };
+        float tilt = variant switch { 0 => 13f, 1 => 14f, _ => 12f };
+        float a = Mathf.DegToRad(neckUp);
+        Vector3 U = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f).Normalized();
+        float tr = Mathf.DegToRad(tilt);
+        Vector3 N = new Vector3(0f, Mathf.Sin(tr), Mathf.Cos(tr)).Normalized();
+        Vector3 V = U.Cross(N).Normalized();
+        Basis gBasis = new(V, N, -U);
+
+        float maxPen = float.NegativeInfinity;
+        foreach (Node child in _instrument.GetChildren())
+            MeasureTorsoPenetration(child, Transform3D.Identity, gBasis, pg, ref maxPen);
+        if (float.IsNegativeInfinity(maxPen)) return 0f;
+        float margin = 0.004f + (variant == 1 ? 0.030f : 0.015f);
+        _guitarShiftZ = Mathf.Max(0f, maxPen + margin);
+        return _guitarShiftZ;
+    }
+
+    private void EnsureTorsoFront()
+    {
+        string key = $"{_gender}/{_body}/{_outfit}";
+        if (_torsoKey == key && _torsoFront.Count > 0) return;
+        _torsoFront.Clear();
+        _torsoKey = key;
+        if (_skeletonHost is null) return;
+        var wanted = new HashSet<string> { "Body" };
+        OutfitCatalog.ApplyVisibility(_gender == "male" ? 0 : 1, _outfit, (name, visible) =>
+        {
+            if (visible) wanted.Add(name);
+        });
+        CollectTorsoFront(_skeletonHost, Transform3D.Identity, wanted);
+    }
+
+    private void CollectTorsoFront(Node node, Transform3D parentXf, HashSet<string> wanted)
+    {
+        Transform3D xf = node is Node3D n3 ? parentXf * n3.Transform : parentXf;
+        if (node is MeshInstance3D mi && mi.Mesh is not null && wanted.Contains(mi.Name.ToString()))
+        {
+            for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+            {
+                Vector3[] verts = mi.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                foreach (Vector3 v in verts)
+                {
+                    Vector3 p = xf * v;
+                    if (Mathf.Abs(p.X) > 0.26f || p.Y < 0.72f || p.Y > 1.42f) continue;
+                    int ix = Mathf.FloorToInt((p.X + 0.4f) / TorsoCell);
+                    int iy = Mathf.FloorToInt((p.Y - 0.7f) / TorsoCell);
+                    int cell = (ix << 16) | (iy & 0xffff);
+                    if (!_torsoFront.TryGetValue(cell, out float z) || p.Z > z) _torsoFront[cell] = p.Z;
+                }
+            }
+        }
+        foreach (Node child in node.GetChildren()) CollectTorsoFront(child, xf, wanted);
+    }
+
+    private void MeasureTorsoPenetration(Node node, Transform3D parentXf, Basis gBasis, Vector3 pg, ref float maxPen)
+    {
+        Transform3D xf = node is Node3D n3 ? parentXf * n3.Transform : parentXf;
+        if (node is MeshInstance3D mi && mi.Mesh is not null)
+        {
+            for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+            {
+                Vector3[] verts = mi.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                foreach (Vector3 v in verts)
+                {
+                    Vector3 l = xf * v;
+                    // Body only: neck and headstock sit along local -Z.
+                    if (l.Z < -0.33f || l.Z > 0.36f) continue;
+                    Vector3 w = pg + gBasis * l;
+                    int ix = Mathf.FloorToInt((w.X + 0.4f) / TorsoCell);
+                    int iy = Mathf.FloorToInt((w.Y - 0.7f) / TorsoCell);
+                    float front = float.NegativeInfinity;
+                    for (var dx = -1; dx <= 1; dx++)
+                        for (var dy = -1; dy <= 1; dy++)
+                        {
+                            int cell = ((ix + dx) << 16) | ((iy + dy) & 0xffff);
+                            if (_torsoFront.TryGetValue(cell, out float fz)) front = Mathf.Max(front, fz);
+                        }
+                    if (!float.IsNegativeInfinity(front)) maxPen = Mathf.Max(maxPen, front - w.Z);
+                }
+            }
+        }
+        foreach (Node child in node.GetChildren()) MeasureTorsoPenetration(child, xf, gBasis, pg, ref maxPen);
     }
 
     private void EnsurePick()
@@ -1577,7 +1696,7 @@ public sealed class InstrumentPerformance
         // Same electric instrument placement; Lead-only periodic groove.
         Vector3 pg = new Vector3(-0.105f, 1.030f, 0.175f);
         pg.Y *= scale;
-        pg.Z += extraZ;
+        pg.Z += extraZ + GuitarClearanceShift(0);
         const float neckUp = 25f, tilt = 13f;
         float na = Mathf.DegToRad(neckUp);
         Vector3 U = new Vector3(Mathf.Cos(na), Mathf.Sin(na), 0f).Normalized();
@@ -1752,7 +1871,7 @@ public sealed class InstrumentPerformance
             _ => new Vector3(-0.110f, 1.000f, 0.175f),
         };
         pg.Y *= scale;
-        pg.Z += extraZ;
+        pg.Z += extraZ + GuitarClearanceShift((int)variant);
         float neckUp = variant switch { 0 => 25f, 1 => 23f, _ => 22f };
         float tilt = variant switch { 0 => 13f, 1 => 14f, _ => 12f };
         float a = Mathf.DegToRad(neckUp);
