@@ -2,7 +2,7 @@ import bpy from 'bpy';
 import { D, C, mat, planarUV, cylinder, torus, uvSphere, setActive, bevel } from './lib.js';
 import {
     texMat, outlineBody, outlineLoop, flatShape, disc, boxAt, fretPositions, neckTaperW,
-    taperedPlank, headstockSlab, cymbal, finishJoin, catmullLoop,
+    taperedPlank, headstockSlab, cymbal, finishJoin, catmullLoop, bindingLoop, strapButton,
 } from './instrument_lib.js';
 
 const { which } = params;
@@ -79,16 +79,15 @@ function buildElectric() {
     const body = [
         [0.000, -0.262], [0.058, -0.260], [0.112, -0.242], [0.152, -0.208], [0.174, -0.164], [0.176, -0.114],
         [0.164, -0.066], [0.148, -0.022], [0.134, 0.020], [0.128, 0.060], [0.130, 0.096], [0.140, 0.118],
-        [0.144, 0.140], [0.134, 0.156], [0.116, 0.160], [0.100, 0.150], [0.086, 0.132], [0.070, 0.122],
-        [0.046, 0.124], [0.028, 0.136], [-0.028, 0.136], [-0.044, 0.150], [-0.056, 0.178], [-0.070, 0.210],
+        [0.144, 0.140], [0.134, 0.156], [0.116, 0.160], [0.100, 0.150], [0.086, 0.132], [0.071, 0.124],
+        [0.046, 0.127], [0.028, 0.136], [-0.028, 0.136], [-0.044, 0.150], [-0.056, 0.178], [-0.070, 0.210],
         [-0.092, 0.238], [-0.116, 0.250], [-0.136, 0.246], [-0.146, 0.232], [-0.146, 0.212], [-0.140, 0.190],
         [-0.140, 0.165], [-0.148, 0.140], [-0.156, 0.108], [-0.154, 0.074], [-0.144, 0.036], [-0.132, 0.000],
         [-0.132, -0.040], [-0.146, -0.080], [-0.160, -0.120], [-0.164, -0.160], [-0.154, -0.198], [-0.130, -0.228],
         [-0.095, -0.248], [-0.052, -0.260], [-0.022, -0.263],
     ];
-    const rim = body.map(([x, y]) => [x * 1.008, -0.015 + (y + 0.015) * 1.008]);
-    P.push(outlineLoop('eg_binding', rim, 0.040, binding, binding, 0.008, 5));
-    P.push(outlineLoop('eg_body', body, 0.045, backMat, topMat, 0.008, 6));
+    P.push(bindingLoop('eg_binding', body, binding, { steps: 6 }));
+    P.push(outlineLoop('eg_body', body, 0.045, backMat, topMat, 0.008, 6, false, 4, 0.05));
 
     // 25.5" scale neck and board.
     const yPocket = 0.12, yNut = 0.60, scale = 0.705, zS = 0.047;
@@ -162,8 +161,8 @@ function buildElectric() {
     P.push(disc('eg_jack', 0.164, -0.180, 0.020, 0.012, 0.016, chrome, 14));
 
     // Strap buttons at the bass horn tip and tail.
-    P.push(disc('eg_strap1', -0.124, 0.236, 0.012, 0.007, 0.012, chrome, 10));
-    P.push(disc('eg_strap2', 0.0, -0.258, 0.012, 0.007, 0.012, chrome, 10));
+    P.push(strapButton('eg_strap1', -0.124, 0.236, 0.021, chrome, 0.0076));
+    P.push(strapButton('eg_strap2', 0.0, -0.258, 0.021, chrome, 0.0076));
 
     // Strings: bridge -> nut, then to the 3+3 posts.
     for (let i = 0; i < 6; i++) {

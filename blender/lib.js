@@ -171,13 +171,13 @@ export function torus(name, x, y, z, radius, tube, material, majorSegs = 32, min
 }
 
 // Extruded 2D outline in XY plane, centered on z, with bevel depth.
-export function extrudeShape(name, pts, thickness, material, bevelDepth = 0.0, resU = 4) {
+export function extrudeShape(name, pts, thickness, material, bevelDepth = 0.0, resU = 4, bevelRes = 2) {
     const cu = D.curves.new(name, 'CURVE');
     cu.dimensions = '2D';
     cu.fill_mode = 'BOTH';
     cu.extrude = Math.max(0, thickness / 2 - bevelDepth);
     cu.bevel_depth = bevelDepth;
-    cu.bevel_resolution = 2;
+    cu.bevel_resolution = bevelRes;
     cu.resolution_u = resU;
     const sp = cu.splines.new('POLY');
     sp.points.add(pts.length - 1);
