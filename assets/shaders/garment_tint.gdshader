@@ -7,6 +7,11 @@ uniform bool print_pattern = false;
 uniform float luma_min = 0.0;
 uniform float luma_max = 1.0;
 
+void vertex() {
+    // Slight inflation keeps the body mesh from poking through sleeves at sharp bends.
+    VERTEX += NORMAL * 0.008;
+}
+
 void fragment() {
     vec4 tex = texture(garment_texture, UV);
     if (tex.a < 0.5) discard;

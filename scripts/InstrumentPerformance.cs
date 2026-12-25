@@ -1887,7 +1887,7 @@ public sealed class InstrumentPerformance
         Vector3 poleL = shL + new Vector3(0.55f, -0.40f, -0.10f);
         // During the fill the right arm leaves the cross-body hat position and
         // works its own side, so the elbow plane swings outboard/down with it.
-        Vector3 poleR = shR + new Vector3(-0.45f, -0.60f, 0.55f).Lerp(new Vector3(-0.55f, -0.45f, -0.20f), fill);
+        Vector3 poleR = shR + new Vector3(-0.45f, -0.60f, 0.55f).Lerp(new Vector3(-0.80f, -0.45f, -0.05f), fill);
         AimArm("L", shL, wristL, poleL, 0f, 0f, palmL);
         AimArm("R", shR, wristR, poleR, 0f, 0f, palmR);
         SetHand("L", handL);
