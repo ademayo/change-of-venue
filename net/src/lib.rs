@@ -31,6 +31,9 @@ const KIND_CHAT: u8 = 3;
 const KIND_META: u8 = 4;
 const KIND_SHOW_OPUS: u8 = 5;
 const KIND_VOICE_OPUS: u8 = 6;
+const KIND_POSITION: u8 = 7;
+/// Hearing radius in metres; voice packets are not relayed beyond this distance.
+const HEAR_RADIUS: f32 = 20.0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Role {
@@ -67,6 +70,7 @@ struct Inner {
     show: StdMutex<Option<String>>,
     // host: our own display name for meta; viewer: our name sent with chat/voice
     name: StdMutex<String>,
+    positions: StdMutex<HashMap<EndpointId, (f32, f32, f32)>>,
 }
 
 impl Inner {
@@ -200,6 +204,7 @@ impl Session {
             sources: StdMutex::new(Vec::new()),
             decoders: StdMutex::new(HashMap::new()),
             opus_enc: StdMutex::new(None),
+            positions: StdMutex::new(HashMap::new()),
             events: Arc::new(StdMutex::new(VecDeque::new())),
             show: StdMutex::new(None),
             name: StdMutex::new(name.to_string()),
@@ -341,7 +346,24 @@ impl Session {
                 let src = inner.source(speaker, rate);
                 Inner::ring_push(&src, &samples);
                 if inner.role == Role::Host {
-                    inner.fan_out(&frame(KIND_VOICE, &payload), Some(remote));
+                    // Distance-gated relay: skip recipients outside hearing radius
+                    let pos = inner.positions.lock().unwrap();
+                    let speaker_pos = pos.get(&speaker);
+                    let conns = inner.conns.lock().unwrap();
+                    for (id, tx) in conns.iter() {
+                        if *id == remote { continue; }
+                        if let Some((sx, sy, sz)) = speaker_pos {
+                            if let Some((rx, ry, rz)) = pos.get(id) {
+                                let dx = sx - rx;
+                                let dy = sy - ry;
+                                let dz = sz - rz;
+                                if dx * dx + dy * dy + dz * dz > HEAR_RADIUS * HEAR_RADIUS {
+                                    continue;
+                                }
+                            }
+                        }
+                        let _ = tx.send(frame(KIND_VOICE, &payload));
+                    }
                 }
             }
             KIND_CHAT if payload.len() > 33 => {
@@ -367,6 +389,16 @@ impl Session {
                 );
                 if inner.role == Role::Host {
                     inner.fan_out(&frame(KIND_CHAT, &payload), Some(remote));
+                }
+            }
+            KIND_POSITION if payload.len() >= 12 => {
+                let x = f32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]);
+                let y = f32::from_le_bytes([payload[4], payload[5], payload[6], payload[7]]);
+                let z = f32::from_le_bytes([payload[8], payload[9], payload[10], payload[11]]);
+                inner.positions.lock().unwrap().insert(remote, (x, y, z));
+                // Relay position to other peers
+                if inner.role == Role::Host {
+                    inner.fan_out(&frame(KIND_POSITION, &payload), Some(remote));
                 }
             }
             KIND_META if inner.role == Role::Viewer => {
@@ -531,6 +563,20 @@ impl Session {
         self.inner
             .fan_out(&voice_frame(&self.inner.my_id, rate, samples), None);
         // hear ourselves is not wanted; skip local ring
+    }
+
+    pub fn push_position(&self, x: f32, y: f32, z: f32) {
+        let mut p = Vec::with_capacity(12);
+        p.extend_from_slice(&x.to_le_bytes());
+        p.extend_from_slice(&y.to_le_bytes());
+        p.extend_from_slice(&z.to_le_bytes());
+        self.inner.fan_out(&frame(KIND_POSITION, &p), None);
+        self.inner.positions.lock().unwrap().insert(self.inner.my_id, (x, y, z));
+    }
+
+    pub fn peer_position(&self, slot: usize) -> Option<(f32, f32, f32)> {
+        let peer = self.inner.sources.lock().unwrap().get(slot)?.peer;
+        self.inner.positions.lock().unwrap().get(&peer).copied()
     }
 
     pub fn send_chat(&self, text: &str) {
@@ -734,6 +780,25 @@ pub unsafe extern "C" fn cov_net_send_chat(text: *const c_char) -> i32 {
     let Some(s) = session() else { return -1 };
     s.send_chat(&cstr(text));
     0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn cov_net_push_position(x: f32, y: f32, z: f32) -> i32 {
+    let Some(s) = session() else { return -1 };
+    s.push_position(x, y, z);
+    0
+}
+
+/// Writes peer position as 3 f32s into out; returns 1 on success, 0 if unknown.
+#[no_mangle]
+pub unsafe extern "C" fn cov_net_peer_position(slot: i32, out: *mut f32) -> i32 {
+    let Some(s) = session() else { return 0 };
+    if slot < 0 || out.is_null() { return 0 }
+    let Some((x, y, z)) = s.peer_position(slot as usize) else { return 0 };
+    std::ptr::write(out, x);
+    std::ptr::write(out.add(1), y);
+    std::ptr::write(out.add(2), z);
+    1
 }
 
 #[no_mangle]

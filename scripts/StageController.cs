@@ -164,6 +164,7 @@ public partial class StageController : Node3D
                 dir.Y = 0f;
                 dir = dir.Normalized();
                 _cam.Position += dir * speed * 0.05f;
+                _net.LocalPosition = _cam.Position;
             }
         }
     }

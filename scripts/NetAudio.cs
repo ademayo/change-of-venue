@@ -24,6 +24,11 @@ public partial class NetAudio : Node
     private readonly Dictionary<int, AudioStreamGeneratorPlayback> _playbacks = new();
     private readonly HashSet<int> _primed = new();
     private string _showHost = ""; // host endpoint id once joined
+    private Vector3 _localPos;
+    private double _posTimer;
+
+    /// Set by StageController when the viewer moves.
+    public Vector3 LocalPosition { set => _localPos = value; }
 
     public bool IsHost { get; private set; }
 
@@ -88,6 +93,17 @@ public partial class NetAudio : Node
             _micPlayer = null;
             _micCap = null;
         }
+
+        // Periodically broadcast local position
+        if (!IsHost)
+        {
+            _posTimer += delta;
+            if (_posTimer >= 0.2)
+            {
+                _posTimer = 0.0;
+                CovNet.PushPosition(_localPos);
+            }
+        }
     }
 
     private void PollEvents()
@@ -112,6 +128,14 @@ public partial class NetAudio : Node
             (string peer, uint rate)? info = CovNet.SourceInfo(slot);
             if (info == null) continue;
             alive.Add(slot);
+
+            // Update AudioStreamPlayer3D position from received peer position
+            if (_players.TryGetValue(slot, out Node? p) && p is AudioStreamPlayer3D asp)
+            {
+                Vector3? peerPos = CovNet.PeerPosition(slot);
+                if (peerPos.HasValue)
+                    asp.GlobalPosition = peerPos.Value;
+            }
 
             if (!_players.TryGetValue(slot, out Node? player))
             {

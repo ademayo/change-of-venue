@@ -33,6 +33,8 @@ public static class CovNet
     [DllImport("cov_net")] private static extern int cov_net_source_count();
     [DllImport("cov_net")] private static extern int cov_net_push_audio(float[] samples, UIntPtr len);
     [DllImport("cov_net")] private static extern int cov_net_push_voice(float[] samples, UIntPtr len, uint rate);
+    [DllImport("cov_net")] private static extern int cov_net_push_position(float x, float y, float z);
+    [DllImport("cov_net")] private static extern int cov_net_peer_position(int slot, float[] outPos);
 
     [DllImport("cov_net")] private static extern int cov_net_poll_event(byte[] buf, UIntPtr cap);
     [DllImport("cov_net")] private static extern int cov_net_status(byte[] buf, UIntPtr cap);
@@ -107,6 +109,15 @@ public static class CovNet
 
     public static void PushVoice(float[] frames) =>
         _ = cov_net_push_voice(frames, (UIntPtr)frames.Length, (uint)AudioServer.GetMixRate());
+
+    public static void PushPosition(Vector3 pos) =>
+        _ = cov_net_push_position(pos.X, pos.Y, pos.Z);
+
+    public static Vector3? PeerPosition(int slot)
+    {
+        var buf = new float[3];
+        return cov_net_peer_position(slot, buf) != 0 ? new Vector3(buf[0], buf[1], buf[2]) : null;
+    }
 
     [DllImport("cov_net")] private static extern void cov_net_free(IntPtr p);
 }
