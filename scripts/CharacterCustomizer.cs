@@ -1433,7 +1433,7 @@ public partial class CharacterCustomizer : Node3D
         SetVisible("Shoes", true);
         var hairMax = (_gender == "male" ? HairsMale.Length : HairsFemale.Length) - 1;
         _hair = Mathf.Clamp(_hair, 0, hairMax);
-        SetVisible("Hair01", _hair == 0);
+        SetVisible("Hair01", _hair == 0 || (_gender == "male" && _hair == LongHair.StyleIndex));
         SetVisible("Hair02", _hair == 1);
         SetVisible("Hair03", _hair == 2);
         if (_maleLongHair is not null && GodotObject.IsInstanceValid(_maleLongHair))

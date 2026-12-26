@@ -132,7 +132,7 @@ public sealed class StagePerformer
 
     private void HairVisibility()
     {
-        SetVisible("Hair01", Look.Hair == 0);
+        SetVisible("Hair01", Look.Hair == 0 || (Look.Gender == 0 && Look.Hair == LongHair.StyleIndex));
         SetVisible("Hair02", Look.Hair == 1);
         SetVisible("Hair03", Look.Hair == 2);
         if (_maleLongHair is not null) _maleLongHair.Visible = Look.Hair == LongHair.StyleIndex;

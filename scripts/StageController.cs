@@ -115,6 +115,9 @@ public partial class StageController : Node3D
     private float _beatTime;
     private Vector2 _lastViewSize;
 
+    // ---- performer first-person stage camera ----
+    private Camera3D? _performerCam;
+
     // ---- viewer first-person controller ----
     private CharacterBody3D? _walker;
     private Camera3D? _viewerCam;
@@ -1714,7 +1717,7 @@ public partial class StageController : Node3D
         {
             Input.MouseMode = Input.MouseModeEnum.Visible;
             _mouseCaptured = false;
-            _cam.MakeCurrent();
+            (_performerCam ?? _cam).MakeCurrent();
         }
         if (_netStatus != null)
             _netStatus.Text = _isViewer ? "WASD move  ·  mouse look  ·  ESC settings  ·  hold PTT for voice" : _netStatus.Text;
@@ -1758,6 +1761,16 @@ public partial class StageController : Node3D
             _actors.Add(actor);
         }
 
+        if (live && !_isViewer && _actors.Count > 0)
+        {
+            SpawnAudience(halfW);
+            StagePerformer focus = _actors[Mathf.Clamp(_selectedPerformer, 0, _actors.Count - 1)];
+            _performerCam = new Camera3D { Near = 0.05f, Far = 300f, Fov = 68f };
+            _stageRoot.AddChild(_performerCam);
+            _performerCam.Position = focus.Root.Position + new Vector3(0f, 1.62f, 0.35f);
+            _performerCam.Rotation = new Vector3(-0.16f, Mathf.Pi, 0f);
+        }
+
         _venueTitle.Text = _venueName.ToUpperInvariant();
         _stageSub.Text = $"{VenueTypes[_venue]}  ·  {_count} PLAYER{(_count == 1 ? "" : "S")}  ·  LIVE";
         _beatTime = 0f;
@@ -1782,6 +1795,26 @@ public partial class StageController : Node3D
             UpdateSelectionRing();
         }
         FrameStage();
+    }
+
+    /// <summary>Dim audience silhouettes so the stage POV looks out over a crowd, not an empty room.</summary>
+    private void SpawnAudience(float halfW)
+    {
+        var mat = new StandardMaterial3D { AlbedoColor = new Color("#161a1c"), Roughness = 0.95f };
+        var body = new CapsuleMesh { Radius = 0.2f, Height = 1.45f };
+        var head = new SphereMesh { Radius = 0.14f, Height = 0.28f };
+        var rng = new RandomNumberGenerator { Seed = 20261226 };
+        for (var row = 0; row < 3; row++)
+        {
+            for (var x = -halfW + 0.5f; x <= halfW - 0.5f; x += 0.72f)
+            {
+                var jitterX = rng.RandfRange(-0.18f, 0.18f);
+                var z = 2.5f + row * 0.9f + rng.RandfRange(-0.15f, 0.15f);
+                var scale = rng.RandfRange(0.92f, 1.05f);
+                _stageRoot!.AddChild(new MeshInstance3D { Mesh = body, MaterialOverride = mat, Position = new Vector3(x + jitterX, 0.72f * scale, z), Scale = new Vector3(1f, scale, 1f) });
+                _stageRoot.AddChild(new MeshInstance3D { Mesh = head, MaterialOverride = mat, Position = new Vector3(x + jitterX, 1.5f * scale, z) });
+            }
+        }
     }
 
     private void UpdateSelectionRing()
@@ -1972,6 +2005,30 @@ public partial class StageController : Node3D
             Position = new Vector3(0f, wallH * 0.5f, wallZ),
             MaterialOverride = wallMat,
         });
+
+        // House side: back and side walls + house lights so the stage POV reads as a venue room, not a void.
+        _stageRoot.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(wallW, wallH, 0.12f) },
+            Position = new Vector3(0f, wallH * 0.5f, 8f),
+            MaterialOverride = wallMat,
+        });
+        foreach (var sx in new[] { -1f, 1f })
+        {
+            _stageRoot.AddChild(new MeshInstance3D
+            {
+                Mesh = new BoxMesh { Size = new Vector3(0.12f, wallH, 16f) },
+                Position = new Vector3(sx * wallW * 0.5f, wallH * 0.5f, 0f),
+                MaterialOverride = wallMat,
+            });
+            _stageRoot.AddChild(new OmniLight3D
+            {
+                LightColor = new Color("#ffd9b0"),
+                LightEnergy = 0.85f,
+                OmniRange = 9f,
+                Position = new Vector3(sx * halfW * 0.6f, 2.7f, 4.5f),
+            });
+        }
 
         if (_venue == 3)
         {
@@ -2546,6 +2603,7 @@ public partial class StageController : Node3D
         }
         _walker = null;
         _viewerCam = null;
+        _performerCam = null;
         _mouseCaptured = false;
         if (_cam != null && GodotObject.IsInstanceValid(_cam)) _cam.MakeCurrent();
         Input.MouseMode = Input.MouseModeEnum.Visible;

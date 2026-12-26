@@ -196,7 +196,9 @@ public partial class SettingsScreen : Control
         _built = true;
         MouseFilter = MouseFilterEnum.Stop;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(new ColorRect { Color = new Color(_ink.R, _ink.G, _ink.B, 0.94f), MouseFilter = MouseFilterEnum.Stop });
+        var backdrop = new ColorRect { Color = new Color(_ink.R, _ink.G, _ink.B, 1f), MouseFilter = MouseFilterEnum.Stop };
+        AddChild(backdrop);
+        backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         var center = new CenterContainer();
