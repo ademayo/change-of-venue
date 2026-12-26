@@ -26,6 +26,10 @@ public partial class NetAudio : Node
     private string _showHost = ""; // host endpoint id once joined
     private Vector3 _localPos;
     private double _posTimer;
+    private readonly HashSet<int> _alive = new();
+    private float[] _popBuf = Array.Empty<float>();
+    private Vector2[] _stereoBuf = Array.Empty<Vector2>();
+    private readonly List<int> _dead = new();
 
     /// Set by StageController when the viewer moves.
     public Vector3 LocalPosition { set => _localPos = value; }
@@ -70,7 +74,7 @@ public partial class NetAudio : Node
             while (_musicCap.GetFramesAvailable() > 0)
             {
                 var frames = Downmix(_musicCap);
-                if (frames > 0) CovNet.PushAudio(_mono[..frames]);
+                if (frames > 0) CovNet.PushAudio(_mono, frames);
             }
         }
 
@@ -83,7 +87,7 @@ public partial class NetAudio : Node
                 while (_micCap.GetFramesAvailable() > 0)
                 {
                     var frames = Downmix(_micCap);
-                    if (frames > 0) CovNet.PushVoice(_mono[..frames]);
+                    if (frames > 0) CovNet.PushVoice(_mono, frames);
                 }
             }
         }
@@ -122,12 +126,12 @@ public partial class NetAudio : Node
     private void SyncSources()
     {
         var count = CovNet.SourceCount();
-        var alive = new HashSet<int>();
+        _alive.Clear();
         for (var slot = 0; slot < count; slot++)
         {
             (string peer, uint rate)? info = CovNet.SourceInfo(slot);
             if (info == null) continue;
-            alive.Add(slot);
+            _alive.Add(slot);
 
             // Update AudioStreamPlayer3D position from received peer position
             if (_players.TryGetValue(slot, out Node? p) && p is AudioStreamPlayer3D asp)
@@ -184,39 +188,39 @@ public partial class NetAudio : Node
                 // ~120ms of silence so the generator never starves on the first burst
                 var warm = (int)(info.Value.rate * 0.12f);
                 if (pb.CanPushBuffer(warm))
-                    pb.PushBuffer(new Vector2[warm]);
+                {
+                    if (_stereoBuf.Length < warm) _stereoBuf = new Vector2[warm];
+                    pb.PushBuffer(_stereoBuf[..warm]);
+                }
                 _primed.Add(slot);
             }
 
             var room = pb.GetFramesAvailable();
             if (room <= 0) continue;
-            var frames = new float[room];
-            var n = CovNet.PopAudio(slot, frames);
+            if (_popBuf.Length < room) _popBuf = new float[room];
+            var n = CovNet.PopAudio(slot, _popBuf);
             if (n > 0)
             {
-                var stereo = new Vector2[n];
+                if (_stereoBuf.Length < n) _stereoBuf = new Vector2[n];
                 for (var i = 0; i < n; i++)
                 {
-                    var v = Math.Clamp(frames[i], -1f, 1f);
-                    stereo[i] = new Vector2(v, v);
+                    var v = Math.Clamp(_popBuf[i], -1f, 1f);
+                    _stereoBuf[i] = new Vector2(v, v);
                 }
-                if (pb.CanPushBuffer(n)) pb.PushBuffer(stereo);
+                if (pb.CanPushBuffer(n)) pb.PushBuffer(_stereoBuf[..n]);
             }
         }
 
         // drop players whose source vanished
-        List<int>? dead = null;
+        _dead.Clear();
         foreach (var slot in _players.Keys)
-            if (!alive.Contains(slot)) (dead ??= new List<int>()).Add(slot);
-        if (dead != null)
+            if (!_alive.Contains(slot)) _dead.Add(slot);
+        foreach (var slot in _dead)
         {
-            foreach (var slot in dead)
-            {
-                _players[slot].QueueFree();
-                _players.Remove(slot);
-                _playbacks.Remove(slot);
-                _primed.Remove(slot);
-            }
+            _players[slot].QueueFree();
+            _players.Remove(slot);
+            _playbacks.Remove(slot);
+            _primed.Remove(slot);
         }
     }
 

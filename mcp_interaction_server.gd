@@ -16,6 +16,11 @@ var _key_map: Dictionary
 var _held_keys: Dictionary = {}
 
 func _ready() -> void:
+	# Dev-only: skip MCP server in release builds
+	if not OS.has_feature("editor"):
+		set_process(false)
+		set_process_input(false)
+		return
 	# Ensure MCP server keeps processing even when game is paused
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_init_key_map()

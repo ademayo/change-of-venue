@@ -1827,6 +1827,7 @@ public partial class StageController : Node3D
 
     private AudioStreamGeneratorPlayback? _tonePb;
     private float _tonePhase;
+    private float[] _monoBuf = Array.Empty<float>();
 
     private void PlayTestTone()
     {
@@ -1847,9 +1848,10 @@ public partial class StageController : Node3D
                 Vector2[] data = _capture.GetBuffer(frames);
                 if (data.Length > 0)
                 {
-                    var mono = new float[data.Length];
-                    for (var i = 0; i < data.Length; i++) mono[i] = (data[i].X + data[i].Y) * 0.5f;
-                    _tempo.Push(mono, (float)AudioServer.GetMixRate());
+                    if (_monoBuf.Length < data.Length)
+                        _monoBuf = new float[data.Length];
+                    for (var i = 0; i < data.Length; i++) _monoBuf[i] = (data[i].X + data[i].Y) * 0.5f;
+                    _tempo.Push(_monoBuf[..data.Length], (float)AudioServer.GetMixRate());
                     _lastAudioMs = Time.GetTicksMsec();
                 }
             }

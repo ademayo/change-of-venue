@@ -31,8 +31,8 @@ public static class CovNet
     [DllImport("cov_net")] private static extern int cov_net_discover(int enable);
     [DllImport("cov_net")] private static extern int cov_net_send_chat(string text);
     [DllImport("cov_net")] private static extern int cov_net_source_count();
-    [DllImport("cov_net")] private static extern int cov_net_push_audio(float[] samples, UIntPtr len);
-    [DllImport("cov_net")] private static extern int cov_net_push_voice(float[] samples, UIntPtr len, uint rate);
+    [DllImport("cov_net")] private static extern int cov_net_push_audio([In] float[] samples, UIntPtr len);
+    [DllImport("cov_net")] private static extern int cov_net_push_voice([In] float[] samples, UIntPtr len, uint rate);
     [DllImport("cov_net")] private static extern int cov_net_push_position(float x, float y, float z);
     [DllImport("cov_net")] private static extern int cov_net_peer_position(int slot, float[] outPos);
 
@@ -104,11 +104,11 @@ public static class CovNet
     public static int PopAudio(int slot, float[] frames) =>
         cov_net_pop_audio(slot, frames, (UIntPtr)frames.Length);
 
-    public static void PushAudio(float[] frames) =>
-        _ = cov_net_push_audio(frames, (UIntPtr)frames.Length);
+    public static void PushAudio(float[] frames, int len) =>
+        _ = cov_net_push_audio(frames, (UIntPtr)len);
 
-    public static void PushVoice(float[] frames) =>
-        _ = cov_net_push_voice(frames, (UIntPtr)frames.Length, (uint)AudioServer.GetMixRate());
+    public static void PushVoice(float[] frames, int len) =>
+        _ = cov_net_push_voice(frames, (UIntPtr)len, (uint)AudioServer.GetMixRate());
 
     public static void PushPosition(Vector3 pos) =>
         _ = cov_net_push_position(pos.X, pos.Y, pos.Z);
