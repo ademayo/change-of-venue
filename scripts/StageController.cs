@@ -60,6 +60,14 @@ public partial class StageController : Node3D
     private Control _editorHud = null!;
     private Button _changeModeBtn = null!;
     private Label _venueTitle = null!, _stageSub = null!, _beatLabel = null!;
+    private Label _netStatus = null!, _chatLog = null!;
+    private LineEdit _joinEdit = null!, _chatEdit = null!;
+    private VBoxContainer _showsList = null!;
+    private Button _broadcastBtn = null!, _findShowsBtn = null!;
+    private NetAudio _net = null!;
+    private string _ticket = "";
+    private int _netPeers;
+    private readonly List<string> _chatLines = new();
     private Label _bandOverlayTitle = null!, _bandOverlaySub = null!, _previewBadgeLabel = null!;
     private Label _instrumentLabel = null!, _bodyStyleLabel = null!, _editorBadge = null!;
     private LineEdit _venueEdit = null!;
@@ -119,11 +127,34 @@ public partial class StageController : Node3D
     {
         EnsureAudioBus();
         BuildUi();
+        _net = new NetAudio();
+        AddChild(_net);
+        _net.EventReceived += OnNetEvent;
+        // CLI join for headless/E2E testing: godot-mono --path . -- --join <ticket>
+        var args = OS.GetCmdlineUserArgs();
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (args[i] == "--join")
+            {
+                _autoJoinTicket = args[i + 1];
+            }
+        }
         ShowModes();
     }
 
+    private string _autoJoinTicket = "";
+
     public override void _Process(double delta)
     {
+        if (_autoJoinTicket.Length > 0)
+        {
+            var ticket = _autoJoinTicket;
+            _autoJoinTicket = "";
+            if (_net.Join(ticket, "Viewer"))
+                GD.Print("[net] auto-joined show");
+            else
+                GD.Print("[net] auto-join failed");
+        }
         if (_screen == Screen.EditLook && _editIndex >= 0)
         {
             var current = Mathf.Clamp(_host.EditedInstrument, 0, InstrumentNames.Length - 1);
@@ -793,6 +824,180 @@ public partial class StageController : Node3D
         _beatLabel.OffsetBottom = -22;
         _beatLabel.HorizontalAlignment = HorizontalAlignment.Center;
         _stageHud.AddChild(_beatLabel);
+
+        // ---- live net panel (broadcast / join / chat) ----
+        var net = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop };
+        net.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
+        net.OffsetLeft = 28;
+        net.OffsetTop = -270;
+        net.OffsetRight = 420;
+        net.OffsetBottom = -24;
+        net.AddThemeConstantOverride("separation", 6);
+        _stageHud.AddChild(net);
+
+        var netRow = new HBoxContainer();
+        netRow.AddThemeConstantOverride("separation", 8);
+        net.AddChild(netRow);
+        _broadcastBtn = new Button { Text = "BROADCAST", CustomMinimumSize = new Vector2(0, 34) };
+        StylePillButton(_broadcastBtn, 12, 12);
+        _broadcastBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _broadcastBtn.Pressed += OnBroadcastPressed;
+        netRow.AddChild(_broadcastBtn);
+        _findShowsBtn = new Button { Text = "FIND SHOWS", CustomMinimumSize = new Vector2(0, 34) };
+        StylePillButton(_findShowsBtn, 12, 12);
+        _findShowsBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _findShowsBtn.Pressed += () =>
+        {
+            CovNet.Discover(true);
+            _findShowsBtn.Disabled = true;
+            _netStatus.Text = "Searching the local network...";
+        };
+        netRow.AddChild(_findShowsBtn);
+
+        var joinRow = new HBoxContainer();
+        joinRow.AddThemeConstantOverride("separation", 8);
+        net.AddChild(joinRow);
+        _joinEdit = new LineEdit { PlaceholderText = "PASTE SHOW CODE", CustomMinimumSize = new Vector2(0, 34), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        StyleField(_joinEdit);
+        _joinEdit.AddThemeFontSizeOverride("font_size", 12);
+        joinRow.AddChild(_joinEdit);
+        var join = new Button { Text = "JOIN", CustomMinimumSize = new Vector2(90, 34) };
+        StylePillButton(join, 12, 12);
+        join.Pressed += OnJoinPressed;
+        joinRow.AddChild(join);
+
+        _showsList = new VBoxContainer { Visible = false };
+        _showsList.AddThemeConstantOverride("separation", 4);
+        net.AddChild(_showsList);
+
+        _netStatus = BodyLabel("", 11, _teal);
+        net.AddChild(_netStatus);
+
+        _chatLog = BodyLabel("", 11, _dusk);
+        _chatLog.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        _chatLog.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        net.AddChild(_chatLog);
+
+        _chatEdit = new LineEdit { PlaceholderText = "CHAT — T FOR VOICE", CustomMinimumSize = new Vector2(0, 34) };
+        StyleField(_chatEdit);
+        _chatEdit.AddThemeFontSizeOverride("font_size", 12);
+        _chatEdit.TextSubmitted += text =>
+        {
+            if (text.Trim().Length > 0)
+            {
+                CovNet.SendChat(text.Trim());
+                ChatLine("YOU  " + text.Trim());
+            }
+            _chatEdit.Text = "";
+            _chatEdit.ReleaseFocus();
+        };
+        net.AddChild(_chatEdit);
+    }
+
+    private void OnBroadcastPressed()
+    {
+        if (_net.IsHost)
+        {
+            _net.Leave();
+            _broadcastBtn.Text = "BROADCAST";
+            _netStatus.Text = "";
+            _netPeers = 0;
+            return;
+        }
+        var showName = $"{_venueName}  ·  {VenueTypes[_venue]}";
+        if (_net.StartHost(showName) is { } ticket)
+        {
+            _ticket = ticket;
+            _broadcastBtn.Text = "STOP";
+            _netStatus.Text = "Broadcasting. Hold T for voice. Show code copied to clipboard.";
+            DisplayServer.ClipboardSet(_ticket);
+        }
+        else
+        {
+            _netStatus.Text = "Could not start broadcast.";
+        }
+    }
+
+    private void OnJoinPressed()
+    {
+        var ticket = _joinEdit.Text.Trim();
+        if (ticket.Length == 0) return;
+        if (_net.Join(ticket, string.IsNullOrWhiteSpace(_host.SavedName) ? "Viewer" : _host.SavedName))
+        {
+            _netStatus.Text = "Connected. Hold T for voice.";
+            _joinEdit.Text = "";
+        }
+        else
+        {
+            _netStatus.Text = "Join failed — check the show code.";
+        }
+    }
+
+    private void OnNetEvent(string ev)
+    {
+        Variant json = Json.ParseString(ev);
+        if (json.VariantType == Variant.Type.Nil) return;
+        Godot.Collections.Dictionary d = json.AsGodotDictionary();
+        var type = d["type"].AsString();
+        switch (type)
+        {
+            case "show_found":
+                {
+                    _showsList.Visible = true;
+                    var name = d["name"].AsString();
+                    var ticket = d["ticket"].AsString();
+                    var show = new Button { Text = $"JOIN  ·  {name}", CustomMinimumSize = new Vector2(0, 34) };
+                    StylePillButton(show, 12, 12);
+                    show.Pressed += () =>
+                    {
+                        if (_net.Join(ticket, string.IsNullOrWhiteSpace(_host.SavedName) ? "Viewer" : _host.SavedName))
+                        {
+                            _netStatus.Text = $"Connected to {name}. Hold T for voice.";
+                            _showsList.Visible = false;
+                        }
+                    };
+                    _showsList.AddChild(show);
+                    break;
+                }
+            case "show_lost":
+                foreach (Node? child in _showsList.GetChildren()) child.QueueFree();
+                _showsList.Visible = false;
+                break;
+            case "peer_joined":
+                _netPeers++;
+                RefreshNetStatus();
+                break;
+            case "peer_left":
+                _netPeers = Mathf.Max(0, _netPeers - 1);
+                RefreshNetStatus();
+                break;
+            case "joined":
+                _netPeers = 1;
+                break;
+            case "chat":
+                {
+                    var who = d.ContainsKey("name") && d["name"].AsString().Length > 0 ? d["name"].AsString() : d["peer"].AsString()[..8];
+                    ChatLine($"{who.ToUpper()}  {d["text"].AsString()}");
+                    break;
+                }
+        }
+    }
+
+    private void RefreshNetStatus()
+    {
+        if (_net.IsHost)
+        {
+            _netStatus.Text = _netPeers > 0
+                ? $"LIVE  ·  {_netPeers} LISTENER{(_netPeers == 1 ? "" : "S")}  ·  HOLD T FOR VOICE"
+                : "Broadcasting. Share your show code (in clipboard).";
+        }
+    }
+
+    private void ChatLine(string line)
+    {
+        _chatLines.Add(line);
+        while (_chatLines.Count > 6) _chatLines.RemoveAt(0);
+        _chatLog.Text = string.Join("\n", _chatLines);
     }
 
     private void RefreshSetup()

@@ -1,0 +1,18 @@
+[package]
+name = "cov-net"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+iroh = "1.7"
+swarm-discovery = "0.6"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+data-encoding = "2"
+
+[profile.release]
+opt-level = 2

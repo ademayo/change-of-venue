@@ -6,3 +6,4 @@
 .swarm/
 
 .env
+net/target/
