@@ -141,9 +141,18 @@ public partial class StageController : Node3D
             }
         }
         ShowModes();
+        // CLI quality override: godot-mono --path . -- --quality low|medium|high
+        var qArgs = OS.GetCmdlineUserArgs();
+        for (var i = 0; i < qArgs.Length - 1; i++)
+        {
+            if (qArgs[i] == "--quality")
+                _quality = qArgs[i + 1].ToLower();
+        }
+        ApplyQualityPreset(_quality);
     }
 
     private string _autoJoinTicket = "";
+    private string _quality = "medium";
 
     public override void _Input(InputEvent @event)
     {
@@ -1865,6 +1874,36 @@ public partial class StageController : Node3D
                 foreach (StagePerformer actor in _actors) actor.SetTempo(_bpm);
             }
         }
+    }
+
+    private void ApplyQualityPreset(string preset)
+    {
+        var low = preset == "low";
+        var medium = preset == "medium";
+        Viewport viewport = GetViewport();
+        // Resolution scaling
+        var scale = low ? 0.67f : medium ? 0.75f : 1.0f;
+        RenderingServer.ViewportSetScaling3DScale(viewport.GetViewportRid(), scale);
+        RenderingServer.ViewportSetScaling3DMode(viewport.GetViewportRid(),
+            low ? RenderingServer.ViewportScaling3DMode.Bilinear :
+            RenderingServer.ViewportScaling3DMode.Fsr);
+        // MSAA: off on Low, 2x MSAA on High
+        viewport.Msaa3D = low ? Viewport.Msaa.Disabled : medium ? Viewport.Msaa.Disabled : Viewport.Msaa.Msaa2X;
+        // FXAA on Medium
+        viewport.ScreenSpaceAA = medium ? Viewport.ScreenSpaceAAEnum.Fxaa : Viewport.ScreenSpaceAAEnum.Disabled;
+        // Shadow atlas size
+        RenderingServer.DirectionalShadowAtlasSetSize(low ? 512 : medium ? 1024 : 2048, false);
+        // Environment effects
+        if (_host?.ViewEnvironment is Godot.Environment env)
+        {
+            env.SsrEnabled = !low && !medium;
+            env.SsaoEnabled = !low;
+            env.GlowEnabled = !low;
+        }
+        // Disable shadow casting on Low (key light only has shadows)
+        if (_host?.ViewKeyLight is DirectionalLight3D kl)
+            kl.ShadowEnabled = !low;
+        GD.Print($"[quality] preset={preset} scale={scale} msaa={viewport.Msaa3D}");
     }
 
     private void LeaveStage()

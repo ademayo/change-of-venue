@@ -1148,6 +1148,8 @@ public partial class CharacterCustomizer : Node3D
     // ---- platform hooks ---------------------------------------------------
 
     public Camera3D ViewCamera => _cam;
+    public Godot.Environment ViewEnvironment => _env;
+    public DirectionalLight3D ViewKeyLight => _keyLight;
     public CharacterAppearance SavedAppearance => _identity.Appearance;
     public string SavedName => DisplayName();
 
