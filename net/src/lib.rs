@@ -8,6 +8,8 @@
 //! The C ABI is a polling model: Godot polls events, sources and audio every
 //! frame. No callbacks cross the FFI boundary.
 
+mod opus_codec;
+
 use std::{
     collections::{HashMap, VecDeque},
     net::IpAddr,
@@ -27,6 +29,8 @@ const KIND_SHOW_AUDIO: u8 = 1;
 const KIND_VOICE: u8 = 2;
 const KIND_CHAT: u8 = 3;
 const KIND_META: u8 = 4;
+const KIND_SHOW_OPUS: u8 = 5;
+const KIND_VOICE_OPUS: u8 = 6;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Role {
@@ -56,6 +60,8 @@ struct Inner {
     // one outbound mpsc per connected peer; writer tasks drain into the stream
     conns: StdMutex<HashMap<EndpointId, mpsc::UnboundedSender<Vec<u8>>>>,
     sources: StdMutex<Vec<Source>>,
+    decoders: StdMutex<HashMap<EndpointId, opus_codec::Decoder>>,
+    opus_enc: StdMutex<Option<opus_codec::Encoder>>,
     events: Arc<StdMutex<VecDeque<String>>>,
     // viewer: what we're listening to
     show: StdMutex<Option<String>>,
@@ -192,6 +198,8 @@ impl Session {
             role,
             conns: StdMutex::new(HashMap::new()),
             sources: StdMutex::new(Vec::new()),
+            decoders: StdMutex::new(HashMap::new()),
+            opus_enc: StdMutex::new(None),
             events: Arc::new(StdMutex::new(VecDeque::new())),
             show: StdMutex::new(None),
             name: StdMutex::new(name.to_string()),
@@ -296,6 +304,23 @@ impl Session {
                     .collect();
                 let src = inner.source(remote, rate);
                 Inner::ring_push(&src, &samples);
+            }
+            KIND_SHOW_OPUS if payload.len() > 8 => {
+                let rate = u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]);
+                let seq = u32::from_be_bytes([payload[4], payload[5], payload[6], payload[7]]);
+                let mut decoders = inner.decoders.lock().unwrap();
+                let decoder = decoders.entry(remote).or_insert_with(|| {
+                    opus_codec::Decoder::new().unwrap_or_else(|_| panic!("opus decoder"))
+                });
+                decoder.feed(seq, &payload[8..]);
+                // Drain decoder ring into the source ring buffer
+                let src = inner.source(remote, rate);
+                let mut ring = src.ring.lock().unwrap();
+                let available: Vec<f32> = decoder.ring.drain(..).collect();
+                ring.extend(available);
+                while ring.len() > RING_MAX {
+                    ring.pop_front();
+                }
             }
             KIND_VOICE if payload.len() > 36 => {
                 let rate = u32::from_be_bytes([payload[32], payload[33], payload[34], payload[35]]);
@@ -482,13 +507,24 @@ impl Session {
         BASE64.encode(serde_json::to_string(&addr).unwrap().as_bytes())
     }
 
-    pub fn push_show_audio(&self, samples: &[f32], rate: u32) {
-        let mut payload = Vec::with_capacity(4 + samples.len() * 4);
-        payload.extend_from_slice(&rate.to_be_bytes());
-        for s in samples {
-            payload.extend_from_slice(&s.to_le_bytes());
+    pub fn push_show_audio(&self, samples: &[f32], _rate: u32) {
+        let mut enc = self.inner.opus_enc.lock().unwrap();
+        if enc.is_none() {
+            *enc = Some(match opus_codec::Encoder::new() {
+                Ok(e) => e,
+                Err(_) => return,
+            });
         }
-        self.inner.fan_out(&frame(KIND_SHOW_AUDIO, &payload), None);
+        let enc = enc.as_mut().unwrap();
+        let packets = enc.push(samples);
+        let _ = enc;
+        for (seq, opus_data) in packets {
+            let mut payload = Vec::with_capacity(8 + opus_data.len());
+            payload.extend_from_slice(&_rate.to_be_bytes());
+            payload.extend_from_slice(&seq.to_be_bytes());
+            payload.extend_from_slice(&opus_data);
+            self.inner.fan_out(&frame(KIND_SHOW_OPUS, &payload), None);
+        }
     }
 
     pub fn push_voice(&self, samples: &[f32], rate: u32) {
@@ -768,24 +804,26 @@ mod tests {
         assert!(joined, "viewer never connected to host");
 
         // host streams show audio; viewer must receive it from the host's source
-        let samples: Vec<f32> = (0..480).map(|i| (i as f32) / 480.0).collect();
-        for _ in 0..5 {
+        // Opus encodes in 960-sample frames, so push multiples of 960
+        let samples: Vec<f32> = (0..960).map(|i| (i as f32) / 960.0).collect();
+        for _ in 0..3 {
             host.push_show_audio(&samples, 48000);
         }
         let slot = wait_for_source(&viewer, 5000).expect("no audio source on viewer");
         let (peer, rate) = viewer.source_info(slot).unwrap();
         assert_eq!(peer, host.inner.my_id.to_string());
         assert_eq!(rate, 48000);
-        let mut got = Vec::with_capacity(2400);
+        let expected = 960 * 3;
+        let mut got = Vec::with_capacity(expected);
         for _ in 0..40 {
-            let remaining = 2400 - got.len();
+            let remaining = expected - got.len();
             viewer.pop_audio(slot, &mut got, remaining);
-            if got.len() >= 2400 {
+            if got.len() >= expected {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(25));
         }
-        assert_eq!(got.len(), 2400, "expected all 5 frames");
+        assert_eq!(got.len(), expected, "expected all 3 Opus frames");
 
         // chat round trip
         viewer.send_chat("hello from the crowd");
