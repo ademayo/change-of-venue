@@ -20,6 +20,10 @@ boot_splash/image="res://assets/ui/splash_screen.png"
 boot_splash/fullsize=false
 boot_splash/use_filter=true
 
+[audio]
+
+driver/enable_input=true
+
 [display]
 
 window/size/viewport_width=1280

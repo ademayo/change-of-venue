@@ -31,7 +31,7 @@ public readonly record struct CharacterAppearance(
         Gender <= 1 &&
         Body <= 2 &&
         Outfit <= 10 &&
-        Hair <= 2 &&
+        Hair <= 3 &&
         HairColor < HairColorCount &&
         Skin < SkinCount &&
         ColourIndex < PaletteSize &&

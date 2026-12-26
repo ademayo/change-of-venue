@@ -115,6 +115,47 @@ public partial class StageController : Node3D
     private float _beatTime;
     private Vector2 _lastViewSize;
 
+    // ---- viewer first-person controller ----
+    private CharacterBody3D? _walker;
+    private Camera3D? _viewerCam;
+    private float _yaw;
+    private float _pitch;
+    private bool _mouseCaptured;
+    private float _walkHalfX = 8f;
+    private float _walkZMin = 4f;
+    private float _walkZMax = 16f;
+    private double _crowdTimer;
+
+    // ---- settings + crowd monitor ----
+    private SettingsScreen? _settingsScreen;
+    private Button? _crowdBtn;
+    private Control? _crowdPanel;
+    private Label? _crowdCount;
+    private Control? _crowdMap;
+    private VBoxContainer? _crowdList;
+    private Button? _nearbyChatBtn;
+    private bool _nearbyChat;
+    private Control? _viewerPanel;
+    private LineEdit? _viewerJoinEdit;
+    private Label? _viewerStatus;
+    private VBoxContainer? _viewerShowsList;
+    private string _joinedHostId = "";
+    private string _lastJoinedTicket = "";
+    private bool _autoLeaveRejoin;
+    private double _leaveTimer;
+
+    private sealed class ViewerProxy
+    {
+        public string Peer = "";
+        public string Name = "";
+        public Vector3 Position;
+        public float VoiceActivity;
+        public bool IsPlugin;
+    }
+
+    private readonly Dictionary<string, ViewerProxy> _viewerProxies = new();
+    private readonly Dictionary<string, List<Button>> _showButtons = new();
+
     public StageController(CharacterCustomizer host)
     {
         _host = host;
@@ -126,56 +167,131 @@ public partial class StageController : Node3D
 
     public override void _Ready()
     {
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--settings-selftest") >= 0)
+        {
+            RunSettingsSelfTest();
+            return;
+        }
         EnsureAudioBus();
+        SettingsData.Load();
         BuildUi();
         _net = new NetAudio();
         AddChild(_net);
         _net.EventReceived += OnNetEvent;
-        // CLI join for headless/E2E testing: godot-mono --path . -- --join <ticket>
+        _settingsScreen = new SettingsScreen();
+        _root.AddChild(_settingsScreen);
+        _settingsScreen.Init(this, _net);
+        // CLI join/host for headless/E2E testing: --join <ticket> or --host
         var args = OS.GetCmdlineUserArgs();
-        for (var i = 0; i < args.Length - 1; i++)
+        for (var i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--join")
+            if (args[i] == "--join" && i + 1 < args.Length)
             {
                 _autoJoinTicket = args[i + 1];
+            }
+            if (args[i] == "--host")
+            {
+                _autoHost = true;
+            }
+            if (args[i] == "--leave")
+            {
+                _autoLeaveRejoin = true;
             }
         }
         ShowModes();
         // CLI quality override: godot-mono --path . -- --quality low|medium|high
+        _quality = SettingsData.Current.Quality;
         var qArgs = OS.GetCmdlineUserArgs();
         for (var i = 0; i < qArgs.Length - 1; i++)
         {
             if (qArgs[i] == "--quality")
                 _quality = qArgs[i + 1].ToLower();
         }
+        SettingsData.Current.ApplyDisplay();
         ApplyQualityPreset(_quality);
+        SettingsData.Current.ApplyAudio();
+        CovNet.SetVoiceRadius(SettingsData.Current.VoiceRadiusM);
     }
 
     private string _autoJoinTicket = "";
+    private bool _autoHost;
     private string _quality = "medium";
 
     public override void _Input(InputEvent @event)
     {
+        if (_settingsScreen is { Visible: true })
+        {
+            if (@event is InputEventKey esc && esc.Pressed && !esc.Echo && esc.Keycode == Key.Escape && !_settingsScreen.CapturingKey)
+            {
+                _settingsScreen.CloseOverlay();
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
         if (_screen != Screen.Stage || !_isViewer) return;
         if (@event is InputEventKey key && key.Pressed && !key.Echo)
         {
-            var speed = 4f;
-            Vector3 dir = Vector3.Zero;
-            switch (key.Keycode)
+            if (key.Keycode == Key.Escape)
             {
-                case Key.W: dir = -_cam.Transform.Basis.Z; break;
-                case Key.S: dir = _cam.Transform.Basis.Z; break;
-                case Key.A: dir = -_cam.Transform.Basis.X; break;
-                case Key.D: dir = _cam.Transform.Basis.X; break;
+                _settingsScreen?.Open();
+                Input.MouseMode = Input.MouseModeEnum.Visible;
+                _mouseCaptured = false;
+                GetViewport().SetInputAsHandled();
             }
-            if (dir != Vector3.Zero)
-            {
-                dir.Y = 0f;
-                dir = dir.Normalized();
-                _cam.Position += dir * speed * 0.05f;
-                _net.LocalPosition = _cam.Position;
-            }
+            return;
         }
+        if (@event is InputEventMouseMotion motion && _mouseCaptured && _viewerCam != null)
+        {
+            SettingsData s = SettingsData.Current;
+            var sens = 0.003f * s.MouseSensitivity;
+            _yaw -= motion.Relative.X * sens;
+            _pitch -= motion.Relative.Y * sens * (s.InvertY ? -1f : 1f);
+            _pitch = Mathf.Clamp(_pitch, -1.4f, 1.4f);
+            _viewerCam.Rotation = new Vector3(_pitch, _yaw, 0f);
+        }
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (_screen != Screen.Stage || !_isViewer || _walker is null || _viewerCam is null) return;
+        var dt = (float)delta;
+        SettingsData s = SettingsData.Current;
+        Vector2 input = Vector2.Zero;
+        if (Input.IsKeyPressed(Key.W)) input.Y += 1f;
+        if (Input.IsKeyPressed(Key.S)) input.Y -= 1f;
+        if (Input.IsKeyPressed(Key.A)) input.X -= 1f;
+        if (Input.IsKeyPressed(Key.D)) input.X += 1f;
+        if (input.LengthSquared() > 0f)
+        {
+            input = input.Normalized();
+            Basis basis = _viewerCam.GlobalTransform.Basis;
+            Vector3 dir = basis.X * input.X - basis.Z * input.Y;
+            dir.Y = 0f;
+            dir = dir.Normalized();
+            var speed = s.WalkSpeed * (Input.IsKeyPressed(Key.Shift) ? 0.45f : 1f);
+            _walker.Velocity = new Vector3(dir.X * speed, _walker.Velocity.Y, dir.Z * speed);
+        }
+        else
+        {
+            _walker.Velocity = new Vector3(0f, _walker.Velocity.Y, 0f);
+        }
+        if (_walker.IsOnFloor())
+        {
+            if (Input.IsKeyPressed(Key.Space)) _walker.Velocity = new Vector3(_walker.Velocity.X, 3.6f, _walker.Velocity.Z);
+            else if (_walker.Velocity.Y < 0f) _walker.Velocity = new Vector3(_walker.Velocity.X, 0f, _walker.Velocity.Z);
+        }
+        else
+        {
+            _walker.Velocity = new Vector3(_walker.Velocity.X, _walker.Velocity.Y - 9.8f * dt, _walker.Velocity.Z);
+        }
+        _walker.MoveAndSlide();
+        // Hard venue bounds: stay off the stage deck and inside the audience area.
+        Vector3 pos = _walker.Position;
+        pos.X = Mathf.Clamp(pos.X, -_walkHalfX, _walkHalfX);
+        pos.Z = Mathf.Clamp(pos.Z, _walkZMin, _walkZMax);
+        if (pos.Y < 0.5f) pos.Y = 0.9f;
+        _walker.Position = pos;
+        _net.LocalPosition = pos;
     }
 
     public override void _Process(double delta)
@@ -197,19 +313,49 @@ public partial class StageController : Node3D
             }
         }
 
+        if (_autoHost)
+        {
+            _autoHost = false;
+            StartShow();
+            PlayTestTone();
+            OnBroadcastPressed();
+            GD.Print($"[host] ticket={_ticket}");
+        }
         if (_autoJoinTicket.Length > 0)
         {
             var ticket = _autoJoinTicket;
             _autoJoinTicket = "";
+            _lastJoinedTicket = ticket;
             if (_net.Join(ticket, "Viewer"))
             {
                 GD.Print("[net] auto-joined show");
                 _isViewer = true;
                 StartShow();
+                if (_autoLeaveRejoin) _leaveTimer = 1.5;
             }
             else
             {
-                GD.Print("[net] auto-join failed");
+                GD.Print($"[net] auto-join failed: {_net.LastJoinError}");
+            }
+        }
+        if (_autoLeaveRejoin && _screen == Screen.Stage && _isViewer && _leaveTimer > 0)
+        {
+            _leaveTimer -= delta;
+            if (_leaveTimer <= 0)
+            {
+                _autoLeaveRejoin = false;
+                DisconnectShow();
+                GD.Print("[net] left show");
+                if (_net.Join(_lastJoinedTicket, "Viewer"))
+                {
+                    _isViewer = true;
+                    StartShow();
+                    GD.Print("[net] rejoined show");
+                }
+                else
+                {
+                    GD.Print($"[net] rejoin failed: {_net.LastJoinError}");
+                }
             }
         }
         if (_screen == Screen.EditLook && _editIndex >= 0)
@@ -234,6 +380,98 @@ public partial class StageController : Node3D
         var beat = (int)_beatTime % 4 + 1;
         _beatLabel.Text = $"AUTO ~{Mathf.RoundToInt(_bpm)} BPM   ·   BAR {bar}   ·   BEAT {beat}";
         if (GetViewport().GetVisibleRect().Size != _lastViewSize) FrameStage();
+        UpdateCrowdMonitor(delta);
+    }
+
+    private void UpdateCrowdMonitor(double delta)
+    {
+        foreach (ViewerProxy p in _viewerProxies.Values)
+            p.VoiceActivity = _net != null ? _net.GetVoiceActivity(p.Peer) : 0f;
+        if (_crowdPanel is not { Visible: true }) return;
+        _crowdTimer += delta;
+        if (_crowdTimer < 0.15) return;
+        _crowdTimer = 0;
+        RefreshCrowdPanel();
+    }
+
+    private void RefreshCrowdPanel()
+    {
+        if (_crowdPanel is null || _crowdCount is null || _crowdList is null) return;
+        _crowdCount.Text = $"{_viewerProxies.Count} IN THE CROWD";
+        foreach (Node child in _crowdList.GetChildren()) child.QueueFree();
+        foreach (ViewerProxy p in _viewerProxies.Values)
+        {
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 8);
+            Label name = BodyLabel(p.IsPlugin ? $"STREAM  ·  {p.Name}" : p.Name, 12, p.IsPlugin ? _teal : _bone);
+            name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            name.ClipText = true;
+            row.AddChild(name);
+            var bars = Mathf.Clamp(Mathf.RoundToInt(p.VoiceActivity * 12f), 0, 8);
+            Label meter = BodyLabel(new string('|', bars).PadRight(8, '·'), 11, p.VoiceActivity > 0.01f ? _amber : _hairline);
+            row.AddChild(meter);
+            _crowdList.AddChild(row);
+        }
+        _crowdMap?.QueueRedraw();
+    }
+
+    private void DrawCrowdMap()
+    {
+        if (_crowdMap is null) return;
+        Vector2 size = _crowdMap.Size;
+        var rect = new Rect2(Vector2.Zero, size);
+        _crowdMap.DrawRect(rect, new Color(_ink.R, _ink.G, _ink.B, 0.85f));
+        _crowdMap.DrawRect(rect, _hairline, false, 1f);
+        // Stage deck at the top (negative Z is up on the map)
+        var stageCenter = new Vector2(size.X * 0.5f, 18f);
+        _crowdMap.DrawCircle(stageCenter, Mathf.Min(size.X * 0.28f, 46f), new Color(_amber.R, _amber.G, _amber.B, 0.35f));
+        _crowdMap.DrawArc(stageCenter, Mathf.Min(size.X * 0.28f, 46f), 0f, Mathf.Tau, 24, _amber, 2f);
+        var zSpan = Mathf.Max(0.1f, _walkZMax - _walkZMin);
+        foreach (ViewerProxy p in _viewerProxies.Values)
+        {
+            var nx = Mathf.Clamp((p.Position.X + _walkHalfX) / (2f * _walkHalfX), 0f, 1f);
+            var nz = Mathf.Clamp((p.Position.Z - _walkZMin) / zSpan, 0f, 1f);
+            var dot = new Vector2(nx * size.X, 52f + nz * Mathf.Max(1f, size.Y - 64f));
+            var active = p.VoiceActivity > 0.01f;
+            _crowdMap.DrawCircle(dot, active ? 6f : 4f, active ? _teal : _dusk);
+            if (!string.IsNullOrEmpty(p.Name))
+                _crowdMap.DrawString(_sans, dot + new Vector2(8f, 4f), p.Name.Length > 10 ? p.Name[..10] : p.Name, HorizontalAlignment.Left, -1, 11, _bone);
+        }
+    }
+
+    public void OnSettingsClosed()
+    {
+        if (_screen == Screen.Stage && _isViewer && _walker != null)
+        {
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+            _mouseCaptured = true;
+        }
+    }
+
+    public string ActiveTicket => _net is { IsHost: true } ? _ticket : "";
+
+    public void DisconnectShow()
+    {
+        if (_net is null) return;
+        _net.Leave();
+        _ticket = "";
+        _netPeers = 0;
+        _viewerProxies.Clear();
+        _joinedHostId = "";
+        if (_broadcastBtn != null) _broadcastBtn.Text = "BROADCAST";
+        if (_ticketLabel != null)
+        {
+            _ticketLabel.Visible = false;
+            _ticketLabel.Text = "";
+        }
+        if (_isViewer)
+        {
+            _isViewer = false;
+            ShowViewer();
+            if (_viewerStatus != null) _viewerStatus.Text = "Disconnected.";
+            return;
+        }
+        if (_netStatus != null) _netStatus.Text = "Disconnected.";
     }
 
     // ---- navigation -------------------------------------------------------
@@ -251,6 +489,7 @@ public partial class StageController : Node3D
     public void ShowModes()
     {
         CloseEditorIfOpen();
+        if (_settingsScreen != null) _settingsScreen.Visible = false;
         LeaveStage();
         _host.ResetBackdrop();
         _host.SetPlatformMode(false);
@@ -258,16 +497,19 @@ public partial class StageController : Node3D
         _host.SetWardrobeOnly(false);
         _host.ShowCustomizer(true);
         _screen = Screen.Modes;
+        _isViewer = false;
         _modesPanel.Visible = true;
         _setupPanel.Visible = false;
         _stageHud.Visible = false;
         _changeModeBtn.Visible = false;
         _editorHud.Visible = false;
+        if (_viewerPanel != null) _viewerPanel.Visible = false;
     }
 
     public void ShowViewer()
     {
         CloseEditorIfOpen();
+        if (_settingsScreen != null) _settingsScreen.Visible = false;
         LeaveStage();
         _host.ResetBackdrop();
         _host.SetPlatformMode(false);
@@ -280,15 +522,25 @@ public partial class StageController : Node3D
         _stageHud.Visible = false;
         _changeModeBtn.Visible = true;
         _editorHud.Visible = false;
+        if (_viewerPanel != null) _viewerPanel.Visible = true;
+        if (_viewerStatus != null) _viewerStatus.Text = "Paste a show code or find a show on the local network.";
+        if (_viewerShowsList != null)
+        {
+            foreach (Node child in _viewerShowsList.GetChildren()) child.QueueFree();
+        }
+        _showButtons.Clear();
     }
 
     public void ShowSetup()
     {
         CloseEditorIfOpen();
+        if (_settingsScreen != null) _settingsScreen.Visible = false;
         LeaveStage();
         _host.ResetBackdrop();
         _host.SetPlatformMode(false);
         _host.SetViewerPresentation(false);
+        _isViewer = false;
+        if (_viewerPanel != null) _viewerPanel.Visible = false;
         EnsureLooks(true);
         _screen = Screen.Setup;
         _modesPanel.Visible = false;
@@ -426,6 +678,7 @@ public partial class StageController : Node3D
         BuildModesPanel();
         BuildSetupPanel();
         BuildStageHud();
+        BuildViewerPanel();
         BuildEditorHud();
 
         _changeModeBtn = new Button { Text = "CHANGE MODE" };
@@ -471,6 +724,11 @@ public partial class StageController : Node3D
         cards.AddChild(viewer);
 
         col.AddChild(Spacer(26));
+        var settings = new Button { Text = "SETTINGS", CustomMinimumSize = new Vector2(0, 38) };
+        StylePillButton(settings, 12, 12);
+        settings.Pressed += () => _settingsScreen?.Open();
+        col.AddChild(settings);
+        col.AddChild(Spacer(12));
         Label foot = BodyLabel("CHANGE OF VENUE  ·  LOCAL SHOWCASE BUILD", 11, _dusk);
         col.AddChild(foot);
     }
@@ -834,6 +1092,85 @@ public partial class StageController : Node3D
         _editorHud.Visible = false;
     }
 
+    private void BuildViewerPanel()
+    {
+        _viewerPanel = new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        _viewerPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _root.AddChild(_viewerPanel);
+
+        var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
+        Place(panel, 0f, 1f, 0f, 1f, 28f, -190f, 440f, -24f);
+        var sb = new StyleBoxFlat
+        {
+            BgColor = new Color(_black.R, _black.G, _black.B, 0.94f),
+            BorderColor = _hairline,
+            ContentMarginLeft = 14,
+            ContentMarginRight = 14,
+            ContentMarginTop = 10,
+            ContentMarginBottom = 10,
+        };
+        sb.SetBorderWidthAll(1);
+        sb.CornerRadiusTopLeft = 3; sb.CornerRadiusTopRight = 3;
+        sb.CornerRadiusBottomLeft = 3; sb.CornerRadiusBottomRight = 3;
+        panel.AddThemeStyleboxOverride("panel", sb);
+        _viewerPanel.AddChild(panel);
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 6);
+        panel.AddChild(col);
+        col.AddChild(Kicker("VIEWER  //  JOIN A SHOW"));
+
+        var joinRow = new HBoxContainer();
+        joinRow.AddThemeConstantOverride("separation", 8);
+        col.AddChild(joinRow);
+        _viewerJoinEdit = new LineEdit { PlaceholderText = "PASTE SHOW CODE", CustomMinimumSize = new Vector2(0, 34), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        StyleField(_viewerJoinEdit);
+        _viewerJoinEdit.AddThemeFontSizeOverride("font_size", 12);
+        _viewerJoinEdit.TextSubmitted += _ => OnViewerJoinPressed();
+        joinRow.AddChild(_viewerJoinEdit);
+        var join = new Button { Text = "JOIN", CustomMinimumSize = new Vector2(90, 34) };
+        StylePillButton(join, 12, 12);
+        join.Pressed += OnViewerJoinPressed;
+        joinRow.AddChild(join);
+
+        var find = new Button { Text = "FIND SHOWS ON LOCAL NETWORK", CustomMinimumSize = new Vector2(0, 32) };
+        StylePillButton(find, 11, 10);
+        find.Pressed += () =>
+        {
+            CovNet.Discover(true);
+            _viewerStatus!.Text = "Searching the local network...";
+        };
+        col.AddChild(find);
+
+        _viewerShowsList = new VBoxContainer { Visible = false };
+        _viewerShowsList.AddThemeConstantOverride("separation", 4);
+        col.AddChild(_viewerShowsList);
+
+        _viewerStatus = BodyLabel("", 11, _teal);
+        col.AddChild(_viewerStatus);
+    }
+
+    private void OnViewerJoinPressed()
+    {
+        var ticket = _viewerJoinEdit?.Text.Trim() ?? "";
+        if (ticket.Length == 0) return;
+        JoinAsViewer(ticket, "Connecting...");
+    }
+
+    private void JoinAsViewer(string ticket, string connectingText)
+    {
+        if (_viewerStatus != null) _viewerStatus.Text = connectingText;
+        if (!_net.Join(ticket, string.IsNullOrWhiteSpace(_host.SavedName) ? "Viewer" : _host.SavedName))
+        {
+            if (_viewerStatus != null) _viewerStatus.Text = $"Join failed — {_net.LastJoinError}.";
+            return;
+        }
+        _lastJoinedTicket = ticket;
+        _isViewer = true;
+        if (_viewerJoinEdit != null) _viewerJoinEdit.Text = "";
+        if (_viewerShowsList != null) _viewerShowsList.Visible = false;
+        StartShow();
+    }
+
     private void BuildStageHud()
     {
         _stageHud = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -856,7 +1193,7 @@ public partial class StageController : Node3D
 
         var buttons = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop };
         buttons.SetAnchorsPreset(Control.LayoutPreset.TopRight);
-        buttons.OffsetLeft = -390;
+        buttons.OffsetLeft = -620;
         buttons.OffsetRight = -24;
         buttons.OffsetTop = 22;
         buttons.OffsetBottom = 60;
@@ -877,6 +1214,30 @@ public partial class StageController : Node3D
         StylePillButton(_toneBtn, 12, 12);
         _toneBtn.Pressed += PlayTestTone;
         buttons.AddChild(_toneBtn);
+
+        _crowdBtn = new Button { Text = "CROWD", CustomMinimumSize = new Vector2(0, 34) };
+        StylePillButton(_crowdBtn, 12, 12);
+        _crowdBtn.Pressed += () =>
+        {
+            if (_crowdPanel == null) return;
+            _crowdPanel.Visible = !_crowdPanel.Visible;
+            if (_crowdPanel.Visible) RefreshCrowdPanel();
+        };
+        buttons.AddChild(_crowdBtn);
+
+        var settingsBtn = new Button { Text = "SETTINGS", CustomMinimumSize = new Vector2(0, 34) };
+        StylePillButton(settingsBtn, 12, 12);
+        settingsBtn.Pressed += () =>
+        {
+            if (_screen == Screen.Stage && _isViewer)
+            {
+                Input.MouseMode = Input.MouseModeEnum.Visible;
+                _mouseCaptured = false;
+            }
+            _settingsScreen?.Open();
+        };
+        buttons.AddChild(settingsBtn);
+        BuildCrowdPanel();
 
         _beatLabel = BodyLabel("", 13, _amber);
         _beatLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
@@ -952,14 +1313,68 @@ public partial class StageController : Node3D
         {
             if (text.Trim().Length > 0)
             {
-                CovNet.SendChat(text.Trim());
-                ChatLine("YOU  " + text.Trim());
+                SendChat(text);
+                ChatLine((_nearbyChat ? "NEARBY  " : "") + "YOU  " + text.Trim());
             }
             _chatEdit.Text = "";
             _chatEdit.ReleaseFocus();
         };
-        net.AddChild(_chatEdit);
+        var chatRow = new HBoxContainer();
+        chatRow.AddThemeConstantOverride("separation", 6);
+        _chatEdit.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        chatRow.AddChild(_chatEdit);
+        _nearbyChatBtn = new Button { Text = "GLOBAL", CustomMinimumSize = new Vector2(78, 34) };
+        StylePillButton(_nearbyChatBtn, 11, 10);
+        _nearbyChatBtn.Pressed += () =>
+        {
+            _nearbyChat = !_nearbyChat;
+            _nearbyChatBtn.Text = _nearbyChat ? "NEARBY" : "GLOBAL";
+            _nearbyChatBtn.ButtonPressed = _nearbyChat;
+        };
+        chatRow.AddChild(_nearbyChatBtn);
+        net.AddChild(chatRow);
     }
+
+    private void BuildCrowdPanel()
+    {
+        var panel = new PanelContainer { Visible = false, MouseFilter = Control.MouseFilterEnum.Stop };
+        panel.SetAnchorsPreset(Control.LayoutPreset.TopRight);
+        panel.OffsetLeft = -360;
+        panel.OffsetRight = -24;
+        panel.OffsetTop = 76;
+        panel.OffsetBottom = -80;
+        var sb = new StyleBoxFlat
+        {
+            BgColor = new Color(_panelColor(_ink), 0.92f),
+            BorderColor = _hairline,
+            ContentMarginLeft = 12,
+            ContentMarginRight = 12,
+            ContentMarginTop = 10,
+            ContentMarginBottom = 10,
+        };
+        sb.SetBorderWidthAll(1);
+        sb.CornerRadiusTopLeft = 3; sb.CornerRadiusTopRight = 3;
+        sb.CornerRadiusBottomLeft = 3; sb.CornerRadiusBottomRight = 3;
+        panel.AddThemeStyleboxOverride("panel", sb);
+        _stageHud.AddChild(panel);
+        _crowdPanel = panel;
+        var col = new VBoxContainer();
+        col.AddThemeConstantOverride("separation", 8);
+        panel.AddChild(col);
+        col.AddChild(Kicker("CROWD MONITOR"));
+        _crowdCount = BodyLabel("0 IN THE CROWD", 12, _bone);
+        col.AddChild(_crowdCount);
+        _crowdMap = new Control { CustomMinimumSize = new Vector2(0, 190), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _crowdMap.Draw += DrawCrowdMap;
+        col.AddChild(_crowdMap);
+        var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        col.AddChild(scroll);
+        _crowdList = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _crowdList.AddThemeConstantOverride("separation", 4);
+        scroll.AddChild(_crowdList);
+    }
+
+    private static Color _panelColor(Color c) => new(c.R * 0.7f, c.G * 0.7f, c.B * 0.7f);
 
     private void OnBroadcastPressed()
     {
@@ -997,10 +1412,11 @@ public partial class StageController : Node3D
         {
             _netStatus.Text = "Connected. Hold T for voice.";
             _joinEdit.Text = "";
+            _lastJoinedTicket = ticket;
         }
         else
         {
-            _netStatus.Text = "Join failed — check the show code.";
+            _netStatus.Text = $"Join failed — {_net.LastJoinError}.";
         }
     }
 
@@ -1015,8 +1431,20 @@ public partial class StageController : Node3D
             case "show_found":
                 {
                     _showsList.Visible = true;
+                    var peer = d.ContainsKey("peer") ? d["peer"].AsString() : "";
                     var name = d["name"].AsString();
                     var ticket = d["ticket"].AsString();
+                    // TXT/name updates re-emit show_found; replace the old button.
+                    if (_showButtons.TryGetValue(peer, out List<Button>? old))
+                    {
+                        foreach (Button b in old) b.QueueFree();
+                        old.Clear();
+                    }
+                    else
+                    {
+                        old = new List<Button>();
+                        _showButtons[peer] = old;
+                    }
                     var show = new Button { Text = $"JOIN  ·  {name}", CustomMinimumSize = new Vector2(0, 34) };
                     StylePillButton(show, 12, 12);
                     show.Pressed += () =>
@@ -1025,30 +1453,130 @@ public partial class StageController : Node3D
                         {
                             _netStatus.Text = $"Connected to {name}. Hold T for voice.";
                             _showsList.Visible = false;
+                            _lastJoinedTicket = ticket;
+                        }
+                        else
+                        {
+                            _netStatus.Text = $"Join failed — {_net.LastJoinError}.";
                         }
                     };
                     _showsList.AddChild(show);
+                    old.Add(show);
+                    if (_viewerShowsList != null)
+                    {
+                        _viewerShowsList.Visible = true;
+                        var viewerShow = new Button { Text = $"JOIN  ·  {name}", CustomMinimumSize = new Vector2(0, 34) };
+                        StylePillButton(viewerShow, 12, 12);
+                        viewerShow.Pressed += () => JoinAsViewer(ticket, $"Connecting to {name}...");
+                        _viewerShowsList.AddChild(viewerShow);
+                        old.Add(viewerShow);
+                    }
                     break;
                 }
             case "show_lost":
-                foreach (Node? child in _showsList.GetChildren()) child.QueueFree();
-                _showsList.Visible = false;
-                break;
+                {
+                    var lostPeer = d.ContainsKey("peer") ? d["peer"].AsString() : "";
+                    if (_showButtons.TryGetValue(lostPeer, out List<Button>? lostBtns))
+                    {
+                        foreach (Button b in lostBtns) b.QueueFree();
+                        _showButtons.Remove(lostPeer);
+                    }
+                    if (_showsList.GetChildCount() == 0) _showsList.Visible = false;
+                    if (_viewerShowsList != null && _viewerShowsList.GetChildCount() == 0)
+                        _viewerShowsList.Visible = false;
+                    // The show we are watching stopped broadcasting: back to viewer panel.
+                    if (_isViewer && lostPeer.Length > 0 && _joinedHostId.StartsWith(lostPeer))
+                    {
+                        DisconnectShow();
+                        if (_viewerStatus != null) _viewerStatus.Text = "Host stopped broadcasting.";
+                    }
+                    break;
+                }
             case "peer_joined":
                 _netPeers++;
+                {
+                    var peer = d.ContainsKey("peer") ? d["peer"].AsString() : "";
+                    if (peer.Length > 0 && !_viewerProxies.ContainsKey(peer))
+                        _viewerProxies[peer] = new ViewerProxy { Peer = peer, Name = peer.Length > 8 ? peer[..8] : peer };
+                }
                 RefreshNetStatus();
                 break;
             case "peer_left":
                 _netPeers = Mathf.Max(0, _netPeers - 1);
+                if (d.ContainsKey("peer")) _viewerProxies.Remove(d["peer"].AsString());
                 RefreshNetStatus();
                 break;
+            case "peer_meta":
+                {
+                    var peer = d["peer"].AsString();
+                    var info = d.ContainsKey("info") ? d["info"].AsString() : "";
+                    if (!_viewerProxies.TryGetValue(peer, out ViewerProxy? proxy))
+                    {
+                        proxy = new ViewerProxy { Peer = peer, Name = peer.Length > 8 ? peer[..8] : peer };
+                        _viewerProxies[peer] = proxy;
+                    }
+                    Variant metaJson = Json.ParseString(info);
+                    if (metaJson.VariantType == Variant.Type.Dictionary)
+                    {
+                        Godot.Collections.Dictionary meta = metaJson.AsGodotDictionary();
+                        if (meta.ContainsKey("name") && meta["name"].AsString().Length > 0)
+                            proxy.Name = meta["name"].AsString();
+                        proxy.IsPlugin = meta.ContainsKey("plugin") && meta["plugin"].AsBool();
+                    }
+                    break;
+                }
+            case "position":
+                {
+                    var peer = d["peer"].AsString();
+                    if (!_viewerProxies.TryGetValue(peer, out ViewerProxy? proxy))
+                    {
+                        proxy = new ViewerProxy { Peer = peer, Name = peer.Length > 8 ? peer[..8] : peer };
+                        _viewerProxies[peer] = proxy;
+                    }
+                    proxy.Position = new Vector3((float)d["x"].AsDouble(), (float)d["y"].AsDouble(), (float)d["z"].AsDouble());
+                    break;
+                }
+            case "peer_list":
+                {
+                    var info = d.ContainsKey("info") ? d["info"].AsString() : "";
+                    Variant parsed = Json.ParseString(info);
+                    if (parsed.VariantType == Variant.Type.Dictionary)
+                    {
+                        Godot.Collections.Dictionary list = parsed.AsGodotDictionary();
+                        if (list.ContainsKey("peers") && list["peers"].VariantType == Variant.Type.Array)
+                        {
+                            foreach (Variant item in list["peers"].AsGodotArray())
+                            {
+                                Godot.Collections.Dictionary pd = item.AsGodotDictionary();
+                                var peer = pd["id"].AsString();
+                                if (!_viewerProxies.TryGetValue(peer, out ViewerProxy? proxy))
+                                {
+                                    proxy = new ViewerProxy { Peer = peer, Name = peer.Length > 8 ? peer[..8] : peer };
+                                    _viewerProxies[peer] = proxy;
+                                }
+                                proxy.Position = new Vector3((float)pd["x"].AsDouble(), (float)pd["y"].AsDouble(), (float)pd["z"].AsDouble());
+                            }
+                        }
+                    }
+                    break;
+                }
             case "joined":
                 _netPeers = 1;
+                if (d.ContainsKey("info"))
+                {
+                    Variant infoJson = Json.ParseString(d["info"].AsString());
+                    if (infoJson.VariantType == Variant.Type.Dictionary)
+                    {
+                        Godot.Collections.Dictionary info = infoJson.AsGodotDictionary();
+                        if (info.ContainsKey("host")) _joinedHostId = info["host"].AsString();
+                    }
+                }
                 break;
             case "chat":
                 {
                     var who = d.ContainsKey("name") && d["name"].AsString().Length > 0 ? d["name"].AsString() : d["peer"].AsString()[..8];
-                    ChatLine($"{who.ToUpper()}  {d["text"].AsString()}");
+                    var nearby = d.ContainsKey("nearby") && d["nearby"].AsBool();
+                    ChatLine((nearby ? "NEARBY  " : "") + $"{who.ToUpper()}  {d["text"].AsString()}");
                     break;
                 }
         }
@@ -1064,8 +1592,18 @@ public partial class StageController : Node3D
         }
     }
 
+    /// Sends chat to the show; public so MCP/e2e automation can drive it.
+    public void SendChat(string text)
+    {
+        var trimmed = text.Trim();
+        if (trimmed.Length == 0) return;
+        if (_nearbyChat) CovNet.SendChatNearby(trimmed);
+        else CovNet.SendChat(trimmed);
+    }
+
     private void ChatLine(string line)
     {
+        GD.Print($"[chat] {line}");
         _chatLines.Add(line);
         while (_chatLines.Count > 6) _chatLines.RemoveAt(0);
         _chatLog.Text = string.Join("\n", _chatLines);
@@ -1153,6 +1691,7 @@ public partial class StageController : Node3D
         _changeModeBtn.Visible = false;
         _editorHud.Visible = false;
         _stageHud.Visible = true;
+        if (_viewerPanel != null) _viewerPanel.Visible = false;
         _screen = Screen.Stage;
         BuildStageScene(true);
         // viewer mode: hide host-only UI
@@ -1163,7 +1702,22 @@ public partial class StageController : Node3D
             _toneBtn.Visible = false;
             _joinEdit.Visible = false;
             _showsList.Visible = false;
+            if (_crowdPanel != null) _crowdPanel.Visible = false;
+            if (_walker != null && _viewerCam != null)
+            {
+                Input.MouseMode = Input.MouseModeEnum.Captured;
+                _mouseCaptured = true;
+                _viewerCam.MakeCurrent();
+            }
         }
+        else
+        {
+            Input.MouseMode = Input.MouseModeEnum.Visible;
+            _mouseCaptured = false;
+            _cam.MakeCurrent();
+        }
+        if (_netStatus != null)
+            _netStatus.Text = _isViewer ? "WASD move  ·  mouse look  ·  ESC settings  ·  hold PTT for voice" : _netStatus.Text;
     }
 
     private void BuildStageScene(bool live)
@@ -1187,6 +1741,7 @@ public partial class StageController : Node3D
         BuildShell(halfW, radius, accent);
         SpawnVenueSet(halfW);
         BuildStageLights(halfW, accent);
+        if (_isViewer && live) BuildViewerController(halfW, radius);
 
         _tempo.Reset();
         _bpm = TempoEstimator.DefaultBpm;
@@ -1738,6 +2293,68 @@ public partial class StageController : Node3D
         }
     }
 
+    private void BuildViewerController(float halfW, float radius)
+    {
+        if (_stageRoot is null) return;
+        _walkHalfX = Mathf.Max(halfW + 2.5f, 4.5f);
+        _walkZMin = radius + 0.7f;
+        _walkZMax = radius + 9f;
+        var depth = _walkZMax - _walkZMin + 2f;
+        var centerZ = (_walkZMin + _walkZMax) * 0.5f;
+
+        // Walkable floor collider spanning the audience area (venues' glb meshes
+        // are visual-only; this keeps the CharacterBody3D on solid ground).
+        var floor = new StaticBody3D { Name = "Floor_Collision" };
+        floor.AddChild(new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(_walkHalfX * 2f + 2f, 0.2f, depth) },
+        });
+        floor.Position = new Vector3(0f, -0.1f, centerZ);
+        _stageRoot.AddChild(floor);
+
+        // Low barrier around the audience area edges.
+        var bounds = new StaticBody3D { Name = "VenueBounds" };
+        bounds.AddChild(new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(_walkHalfX * 2f + 2f, 2f, 0.2f) },
+            Position = new Vector3(0f, 1f, _walkZMax + 0.1f),
+        });
+        bounds.AddChild(new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(_walkHalfX * 2f + 2f, 2f, 0.2f) },
+            Position = new Vector3(0f, 1f, _walkZMin - 0.1f),
+        });
+        bounds.AddChild(new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(0.2f, 2f, depth) },
+            Position = new Vector3(-_walkHalfX - 0.1f, 1f, centerZ),
+        });
+        bounds.AddChild(new CollisionShape3D
+        {
+            Shape = new BoxShape3D { Size = new Vector3(0.2f, 2f, depth) },
+            Position = new Vector3(_walkHalfX + 0.1f, 1f, centerZ),
+        });
+        _stageRoot.AddChild(bounds);
+
+        _walker = new CharacterBody3D { Name = "ViewerWalker" };
+        _walker.AddChild(new CollisionShape3D
+        {
+            Shape = new CapsuleShape3D { Radius = 0.35f, Height = 1.7f },
+        });
+        _viewerCam = new Camera3D { Near = 0.05f, Far = 300f, Fov = 70f, Current = true };
+        _viewerCam.Position = new Vector3(0f, 0.65f, 0f);
+        _walker.AddChild(_viewerCam);
+        _walker.Position = new Vector3(0f, 0.9f, Mathf.Min(_walkZMax, _walkZMin + 2.2f));
+        _yaw = 0f; // face the stage (-Z)
+        _pitch = 0f;
+        _viewerCam.Rotation = new Vector3(0f, _yaw, 0f);
+        _stageRoot.AddChild(_walker);
+    }
+
+    /// <summary>Audience-area centre, used by the crowd monitor and spawn clamping.</summary>
+    public float WalkZMin => _walkZMin;
+    public float WalkHalfX => _walkHalfX;
+
     private void FrameStage()
     {
         Vector2 view = GetViewport().GetVisibleRect().Size;
@@ -1876,7 +2493,7 @@ public partial class StageController : Node3D
         }
     }
 
-    private void ApplyQualityPreset(string preset)
+    public void ApplyQualityPreset(string preset)
     {
         var low = preset == "low";
         var medium = preset == "medium";
@@ -1906,8 +2523,32 @@ public partial class StageController : Node3D
         GD.Print($"[quality] preset={preset} scale={scale} msaa={viewport.Msaa3D}");
     }
 
+    private void RunSettingsSelfTest()
+    {
+        const float probe = -7.25f;
+        SettingsData.Load();
+        var original = SettingsData.Current.MicGainDb;
+        SettingsData.Current.MicGainDb = probe;
+        SettingsData.Current.Save();
+        SettingsData.Load();
+        var ok = Mathf.IsEqualApprox(SettingsData.Current.MicGainDb, probe);
+        SettingsData.Current.MicGainDb = original;
+        SettingsData.Current.Save();
+        GD.Print(ok ? "settings ok" : "settings failed");
+        GetTree().Quit(ok ? 0 : 1);
+    }
+
     private void LeaveStage()
     {
+        if (_walker != null && GodotObject.IsInstanceValid(_walker))
+        {
+            _walker.QueueFree();
+        }
+        _walker = null;
+        _viewerCam = null;
+        _mouseCaptured = false;
+        if (_cam != null && GodotObject.IsInstanceValid(_cam)) _cam.MakeCurrent();
+        Input.MouseMode = Input.MouseModeEnum.Visible;
         if (_stageRoot is not null && GodotObject.IsInstanceValid(_stageRoot))
         {
             _stageRoot.QueueFree();

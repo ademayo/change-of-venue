@@ -48,6 +48,8 @@ impl Encoder {
     }
 
     /// Flush remaining buffered samples (pads with silence).
+    // kept for session teardown flush; not wired yet
+    #[allow(dead_code)]
     pub fn flush(&mut self) -> Vec<(u32, Vec<u8>)> {
         if self.buf.is_empty() {
             return vec![];
@@ -57,6 +59,8 @@ impl Encoder {
         self.push(&[])
     }
 
+    // kept for sequence diagnostics; not wired yet
+    #[allow(dead_code)]
     pub fn seq_num(&self) -> u32 {
         self.seq
     }

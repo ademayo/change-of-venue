@@ -35,6 +35,10 @@ public static class CovNet
     [DllImport("cov_net")] private static extern int cov_net_push_voice([In] float[] samples, UIntPtr len, uint rate);
     [DllImport("cov_net")] private static extern int cov_net_push_position(float x, float y, float z);
     [DllImport("cov_net")] private static extern int cov_net_peer_position(int slot, float[] outPos);
+    [DllImport("cov_net")] private static extern int cov_net_peer_count();
+    [DllImport("cov_net")] private static extern int cov_net_peer_ticket(int slot, byte[] buf, UIntPtr cap);
+    [DllImport("cov_net")] private static extern int cov_net_set_voice_radius(float meters);
+    [DllImport("cov_net")] private static extern int cov_net_send_chat_nearby(string text);
 
     [DllImport("cov_net")] private static extern int cov_net_poll_event(byte[] buf, UIntPtr cap);
     [DllImport("cov_net")] private static extern int cov_net_status(byte[] buf, UIntPtr cap);
@@ -57,15 +61,28 @@ public static class CovNet
         return ticket;
     }
 
-    public static bool Join(string ticket, string name)
+    /// Raw join result: 0 ok, -1 bad code, -2 host unreachable, -3 timeout, -4 relay unreachable.
+    public static int JoinCode(string ticket, string name)
     {
         EnsureLoaded();
-        return cov_net_join(ticket, name) == 0;
+        return cov_net_join(ticket, name);
     }
+
+    public static bool Join(string ticket, string name) => JoinCode(ticket, name) == 0;
 
     public static void Leave() => cov_net_leave();
     public static void Discover(bool on) => cov_net_discover(on ? 1 : 0);
     public static void SendChat(string text) => cov_net_send_chat(text);
+    public static void SendChatNearby(string text) => cov_net_send_chat_nearby(text);
+    public static int PeerCount() => cov_net_peer_count();
+    public static void SetVoiceRadius(float meters) => _ = cov_net_set_voice_radius(meters);
+
+    public static string? PeerTicket(int slot)
+    {
+        var buf = new byte[1024];
+        var n = cov_net_peer_ticket(slot, buf, (UIntPtr)buf.Length);
+        return n > 0 ? ReadString(n, buf) : null;
+    }
 
     private static string ReadString(int len, byte[] buf)
     {

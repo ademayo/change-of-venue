@@ -43,7 +43,7 @@ public partial class CharacterCustomizer : Node3D
 
     private static readonly string[] Skins = { "Fair", "Olive", "Medium", "Dark" };
     private static readonly string[] SkinFiles = { "fair", "olive", "medium", "dark" };
-    private static readonly string[] HairsMale = { "Short", "Parted", "Swept" };
+    private static readonly string[] HairsMale = { "Short", "Parted", "Swept", "Long" };
     private static readonly string[] HairsFemale = { "Long", "Ponytail", "Bob" };
     private static readonly string[] AccessoryNames = { "None", "Glasses", "Shades", "Headphones" };
     private static readonly string[] AccessoryFiles = { "", "Glasses", "Sunglasses", "Headphones" };
@@ -350,6 +350,7 @@ public partial class CharacterCustomizer : Node3D
         {
             _hair = i;
             ApplySelections();
+            ApplyHairColor();
             RefreshUi();
         });
         Divider(body);
@@ -515,7 +516,7 @@ public partial class CharacterCustomizer : Node3D
         _gender = appearance.Gender == 0 ? "male" : "female";
         _body = appearance.Body == 0 ? "thin" : appearance.Body == 1 ? "built" : "big";
         _outfit = Mathf.Clamp((int)appearance.Outfit, 0, (appearance.Gender == 0 ? OutfitCatalog.Male : OutfitCatalog.Female).Length - 1);
-        _hair = Mathf.Clamp((int)appearance.Hair, 0, 2);
+        _hair = Mathf.Clamp((int)appearance.Hair, 0, _gender == "male" ? HairsMale.Length - 1 : HairsFemale.Length - 1);
         _hairColor = Mathf.Clamp((int)appearance.HairColor, 0, HairPalette.Colors.Length - 1);
         _skin = Mathf.Clamp((int)appearance.Skin, 0, CharacterAppearance.SkinCount - 1);
         _clothColor = ClothPalette[Mathf.Clamp((int)appearance.ColourIndex, 0, ClothPalette.Length - 1)];
@@ -1053,7 +1054,11 @@ public partial class CharacterCustomizer : Node3D
         var male = _gender == "male";
         var hairs = male ? HairsMale : HairsFemale;
         for (var i = 0; i < _hairBtns.Length; i++)
-            _hairBtns[i].Text = hairs[i].ToUpperInvariant();
+        {
+            var show = i < hairs.Length;
+            _hairBtns[i].Visible = show;
+            if (show) _hairBtns[i].Text = hairs[i].ToUpperInvariant();
+        }
 
         var subs = male ? OutfitCatalog.SubMale : OutfitCatalog.SubFemale;
         var names = male ? OutfitCatalog.Male : OutfitCatalog.Female;
@@ -1071,7 +1076,7 @@ public partial class CharacterCustomizer : Node3D
         _bodyBtns[2].ButtonPressed = _body == "big";
         for (var i = 0; i < _outfitBtns.Length; i++) _outfitBtns[i].ButtonPressed = i == _outfit && _outfitBtns[i].Visible;
         for (var i = 0; i < _accessoryBtns.Length; i++) _accessoryBtns[i].ButtonPressed = i == _accessory;
-        for (var i = 0; i < 3; i++) _hairBtns[i].ButtonPressed = i == _hair;
+        for (var i = 0; i < _hairBtns.Length; i++) _hairBtns[i].ButtonPressed = i == _hair;
         for (var i = 0; i < _hairColorBtns.Length; i++) _hairColorBtns[i].ButtonPressed = i == _hairColor;
         for (var i = 0; i < _skinBtns.Length; i++) _skinBtns[i].ButtonPressed = i == _skin;
         int[] faceValues = { _jaw, _chin, _cheeks, _noseWidth, _noseLength, _lips };
@@ -1131,6 +1136,8 @@ public partial class CharacterCustomizer : Node3D
     {
         foreach (var name in new[] { "Hair01", "Hair02", "Hair03" })
             if (_meshes.TryGetValue(name, out MeshInstance3D? mesh)) HairTint.Apply(mesh, _hairColor);
+        if (_maleLongHair is not null && GodotObject.IsInstanceValid(_maleLongHair) && _maleLongHair.Visible)
+            HairTint.Apply(_maleLongHair, _hairColor);
     }
 
     public override void _Process(double delta)
@@ -1286,6 +1293,8 @@ public partial class CharacterCustomizer : Node3D
 
     // ---- character --------------------------------------------------------
 
+    private MeshInstance3D? _maleLongHair;
+
     private void LoadCharacter()
     {
         if (_character != null)
@@ -1295,6 +1304,7 @@ public partial class CharacterCustomizer : Node3D
         }
         _meshes.Clear();
         _accessoryNodes.Clear();
+        _maleLongHair = null;
         _skeleton = null;
         _headBone = -1;
 
@@ -1309,6 +1319,8 @@ public partial class CharacterCustomizer : Node3D
         _characterRoot.AddChild(_character);
         CollectNodes(_character);
         foreach (MeshInstance3D mesh in _meshes.Values) CharacterMaterials.UseAlphaScissor(mesh);
+        if (_gender == "male")
+            _maleLongHair = LongHair.AttachMaleLongHair(_character, _meshes, _body);
         _performance.SetCharacter(_gender, BodyIndex(), _outfit);
         _performance.AttachCharacter(_character);
         LoadAccessories();
@@ -1419,9 +1431,13 @@ public partial class CharacterCustomizer : Node3D
         OutfitCatalog.ApplyVisibility(_gender == "male" ? 0 : 1, _outfit, SetVisible);
 
         SetVisible("Shoes", true);
+        var hairMax = (_gender == "male" ? HairsMale.Length : HairsFemale.Length) - 1;
+        _hair = Mathf.Clamp(_hair, 0, hairMax);
         SetVisible("Hair01", _hair == 0);
         SetVisible("Hair02", _hair == 1);
         SetVisible("Hair03", _hair == 2);
+        if (_maleLongHair is not null && GodotObject.IsInstanceValid(_maleLongHair))
+            _maleLongHair.Visible = _gender == "male" && _hair == LongHair.StyleIndex;
 
         var outfits = _gender == "male" ? OutfitCatalog.Male : OutfitCatalog.Female;
         _summary.Text = $"{DisplayName()}   ·   {_gender.ToUpper()}   ·   {_body.ToUpper()}   ·   {outfits[_outfit].ToUpper()}   ·   {Skins[_skin].ToUpper()} SKIN";
@@ -1475,7 +1491,7 @@ public partial class CharacterCustomizer : Node3D
         rnd.Randomize();
         _gender = rnd.Randf() > 0.5f ? "male" : "female";
         _body = new[] { "thin", "built", "big" }[rnd.RandiRange(0, 2)];
-        _hair = rnd.RandiRange(0, 2);
+        _hair = rnd.RandiRange(0, (_gender == "male" ? HairsMale.Length : HairsFemale.Length) - 1);
         _hairColor = rnd.RandiRange(0, HairPalette.Colors.Length - 1);
         _skin = rnd.RandiRange(0, CharacterAppearance.SkinCount - 1);
         _jaw = rnd.RandiRange(2, 6);

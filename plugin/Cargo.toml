@@ -1,0 +1,14 @@
+[package]
+name = "cov-plugin"
+version = "0.1.0"
+edition = "2021"
+description = "Change of Venue DAW streamer (VST3/CLAP)"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+cov-net = { path = "../net" }
+rtrb = "0.2"

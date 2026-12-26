@@ -28,6 +28,7 @@ public sealed class StagePerformer
     private Skeleton3D? _skeleton;
     private int _headBone = -1;
     private Node3D? _character;
+    private MeshInstance3D? _maleLongHair;
 
     public StagePerformer(Node parent, CharacterAppearance look, string name, int instrument, int instrumentStyle = 0, int mic = -1, int instrumentColor = 0, bool electricLead = false)
     {
@@ -74,6 +75,9 @@ public sealed class StagePerformer
         Root.AddChild(_character);
         CollectNodes(_character);
         foreach (MeshInstance3D mesh in _meshes.Values) CharacterMaterials.UseAlphaScissor(mesh);
+        _maleLongHair = Look.Gender == 0 && Look.Hair == LongHair.StyleIndex
+            ? LongHair.AttachMaleLongHair(_character, _meshes, BodyName(BodyIndex))
+            : null;
 
         Perf.SetCharacter(Gender, BodyIndex, OutfitCatalog.Clamp(Look.Outfit));
         Perf.AttachCharacter(_character);
@@ -131,12 +135,14 @@ public sealed class StagePerformer
         SetVisible("Hair01", Look.Hair == 0);
         SetVisible("Hair02", Look.Hair == 1);
         SetVisible("Hair03", Look.Hair == 2);
+        if (_maleLongHair is not null) _maleLongHair.Visible = Look.Hair == LongHair.StyleIndex;
     }
 
     private void HairColour()
     {
         foreach (var name in new[] { "Hair01", "Hair02", "Hair03" })
             if (_meshes.TryGetValue(name, out MeshInstance3D? mesh)) HairTint.Apply(mesh, Look.HairColor);
+        if (_maleLongHair is not null) HairTint.Apply(_maleLongHair, Look.HairColor);
     }
 
     private void Skin()
