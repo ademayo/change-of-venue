@@ -49,7 +49,7 @@ public partial class NetAudio : Node
     {
         CovNet.Leave();
         IsHost = false;
-        foreach (AudioStreamPlayer p in _players.Values) p.QueueFree();
+        foreach (Node p in _players.Values) p.QueueFree();
         _players.Clear();
         _playbacks.Clear();
         _primed.Clear();
@@ -92,8 +92,7 @@ public partial class NetAudio : Node
 
     private void PollEvents()
     {
-        var ev = CovNet.PollEvent();
-        while (ev != null)
+        while (CovNet.PollEvent() is { } ev)
         {
             EventReceived?.Invoke(ev);
             if (ev.Contains("\"joined\""))
@@ -146,7 +145,13 @@ public partial class NetAudio : Node
                 if (player is AudioStreamPlayer flat) flat.Play();
                 if (player is AudioStreamPlayer3D spatial) spatial.Play();
                 _players[slot] = player;
-                _playbacks[slot] = (AudioStreamGeneratorPlayback)((AudioStreamPlayer)player).GetStreamPlayback();
+                AudioStreamGeneratorPlayback pb = player switch
+    {
+        AudioStreamPlayer a => (AudioStreamGeneratorPlayback)a.GetStreamPlayback(),
+        AudioStreamPlayer3D b => (AudioStreamGeneratorPlayback)b.GetStreamPlayback(),
+        _ => null
+    };
+_playbacks[slot] = pb;
             }
 
             AudioStreamGeneratorPlayback pb = _playbacks[slot];
@@ -224,12 +229,11 @@ public partial class NetAudio : Node
     {
         Vector2[] buffer = cap.GetBuffer((int)Math.Min(cap.GetFramesAvailable(), (uint)_mono.Length));
         if (buffer.Length == 0) return 0;
-        var got = buffer.Length / 2; // capture is interleaved stereo
-        for (var i = 0; i < got; i++)
+        for (var i = 0; i < buffer.Length; i++)
         {
-            _mono[i] = 0.5f * (buffer[i * 2].X + buffer[i * 2].Y);
+            _mono[i] = 0.5f * (buffer[i].X + buffer[i].Y);
         }
-        return got;
+        return buffer.Length;
     }
 
     public override void _ExitTree() => CovNet.Leave();
