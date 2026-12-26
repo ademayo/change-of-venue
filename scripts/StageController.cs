@@ -63,7 +63,7 @@ public partial class StageController : Node3D
     private Label _netStatus = null!, _ticketLabel = null!, _chatLog = null!;
     private LineEdit _joinEdit = null!, _chatEdit = null!;
     private VBoxContainer _showsList = null!;
-    private Button _broadcastBtn = null!, _findShowsBtn = null!;
+    private Button _broadcastBtn = null!, _findShowsBtn = null!, _toneBtn = null!;
     private NetAudio _net = null!;
     private string _ticket = "";
     private int _netPeers;
@@ -171,6 +171,23 @@ public partial class StageController : Node3D
 
     public override void _Process(double delta)
     {
+        // Feed test tone generator if active
+        if (_tonePb != null)
+        {
+            var available = _tonePb.GetFramesAvailable();
+            if (available > 0)
+            {
+                var stereo = new Vector2[available];
+                for (var i = 0; i < available; i++)
+                {
+                    var s = Mathf.Sin(_tonePhase * Mathf.Pi * 2f);
+                    _tonePhase = (_tonePhase + 440.0f / 48000.0f) % 1f;
+                    stereo[i] = new Vector2(s, s);
+                }
+                _tonePb.PushBuffer(stereo);
+            }
+        }
+
         if (_autoJoinTicket.Length > 0)
         {
             var ticket = _autoJoinTicket;
@@ -847,6 +864,11 @@ public partial class StageController : Node3D
         mode.Pressed += ShowModes;
         buttons.AddChild(mode);
 
+        _toneBtn = new Button { Text = "TEST TONE", CustomMinimumSize = new Vector2(0, 34) };
+        StylePillButton(_toneBtn, 12, 12);
+        _toneBtn.Pressed += PlayTestTone;
+        buttons.AddChild(_toneBtn);
+
         _beatLabel = BodyLabel("", 13, _amber);
         _beatLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
         _beatLabel.OffsetLeft = -240;
@@ -1129,6 +1151,7 @@ public partial class StageController : Node3D
         {
             _broadcastBtn.Visible = false;
             _findShowsBtn.Visible = false;
+            _toneBtn.Visible = false;
             _joinEdit.Visible = false;
             _showsList.Visible = false;
         }
@@ -1800,6 +1823,18 @@ public partial class StageController : Node3D
         var capture = new AudioEffectCapture { BufferLength = 6f };
         AudioServer.AddBusEffect(bus, capture, -1);
         _capture = capture;
+    }
+
+    private AudioStreamGeneratorPlayback? _tonePb;
+    private float _tonePhase;
+
+    private void PlayTestTone()
+    {
+        var gen = new AudioStreamGenerator { MixRate = 48000, BufferLength = 2f };
+        var player = new AudioStreamPlayer { Stream = gen, Bus = "Music", Autoplay = true };
+        AddChild(player);
+        _tonePb = (AudioStreamGeneratorPlayback)player.GetStreamPlayback();
+        _tonePhase = 0f;
     }
 
     private void PollAudio()
