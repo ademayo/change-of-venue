@@ -93,6 +93,7 @@ public partial class StageController : Node3D
     private MeshInstance3D? _selectionRing;
     private string _previewVenueName = "";
 
+    private bool _isViewer;
     private int _count = 3;
     private readonly int[] _instruments = (int[])DefaultInstruments.Clone();
     private readonly int[] _instrumentStyles = new int[6];
@@ -144,6 +145,29 @@ public partial class StageController : Node3D
 
     private string _autoJoinTicket = "";
 
+    public override void _Input(InputEvent @event)
+    {
+        if (_screen != Screen.Stage || !_isViewer) return;
+        if (@event is InputEventKey key && key.Pressed && !key.Echo)
+        {
+            var speed = 4f;
+            Vector3 dir = Vector3.Zero;
+            switch (key.Keycode)
+            {
+                case Key.W: dir = -_cam.Transform.Basis.Z; break;
+                case Key.S: dir = _cam.Transform.Basis.Z; break;
+                case Key.A: dir = -_cam.Transform.Basis.X; break;
+                case Key.D: dir = _cam.Transform.Basis.X; break;
+            }
+            if (dir != Vector3.Zero)
+            {
+                dir.Y = 0f;
+                dir = dir.Normalized();
+                _cam.Position += dir * speed * 0.05f;
+            }
+        }
+    }
+
     public override void _Process(double delta)
     {
         if (_autoJoinTicket.Length > 0)
@@ -151,9 +175,15 @@ public partial class StageController : Node3D
             var ticket = _autoJoinTicket;
             _autoJoinTicket = "";
             if (_net.Join(ticket, "Viewer"))
+            {
                 GD.Print("[net] auto-joined show");
+                _isViewer = true;
+                StartShow();
+            }
             else
+            {
                 GD.Print("[net] auto-join failed");
+            }
         }
         if (_screen == Screen.EditLook && _editIndex >= 0)
         {
@@ -1093,6 +1123,14 @@ public partial class StageController : Node3D
         _stageHud.Visible = true;
         _screen = Screen.Stage;
         BuildStageScene(true);
+        // viewer mode: hide host-only UI
+        if (_isViewer)
+        {
+            _broadcastBtn.Visible = false;
+            _findShowsBtn.Visible = false;
+            _joinEdit.Visible = false;
+            _showsList.Visible = false;
+        }
     }
 
     private void BuildStageScene(bool live)
