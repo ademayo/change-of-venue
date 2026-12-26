@@ -145,13 +145,12 @@ public partial class NetAudio : Node
                 if (player is AudioStreamPlayer flat) flat.Play();
                 if (player is AudioStreamPlayer3D spatial) spatial.Play();
                 _players[slot] = player;
-                AudioStreamGeneratorPlayback pb = player switch
-    {
-        AudioStreamPlayer a => (AudioStreamGeneratorPlayback)a.GetStreamPlayback(),
-        AudioStreamPlayer3D b => (AudioStreamGeneratorPlayback)b.GetStreamPlayback(),
-        _ => null
-    };
-_playbacks[slot] = pb;
+                _playbacks[slot] = player switch
+                {
+                    AudioStreamPlayer a => (AudioStreamGeneratorPlayback)a.GetStreamPlayback(),
+                    AudioStreamPlayer3D b => (AudioStreamGeneratorPlayback)b.GetStreamPlayback(),
+                    _ => throw new InvalidOperationException($"unexpected player type {player?.GetType()}")
+                };
             }
 
             AudioStreamGeneratorPlayback pb = _playbacks[slot];
