@@ -60,7 +60,7 @@ public partial class StageController : Node3D
     private Control _editorHud = null!;
     private Button _changeModeBtn = null!;
     private Label _venueTitle = null!, _stageSub = null!, _beatLabel = null!;
-    private Label _netStatus = null!, _chatLog = null!;
+    private Label _netStatus = null!, _ticketLabel = null!, _chatLog = null!;
     private LineEdit _joinEdit = null!, _chatEdit = null!;
     private VBoxContainer _showsList = null!;
     private Button _broadcastBtn = null!, _findShowsBtn = null!;
@@ -873,6 +873,11 @@ public partial class StageController : Node3D
         _netStatus = BodyLabel("", 11, _teal);
         net.AddChild(_netStatus);
 
+        _ticketLabel = BodyLabel("", 10, _amber);
+        _ticketLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _ticketLabel.Visible = false;
+        net.AddChild(_ticketLabel);
+
         _chatLog = BodyLabel("", 11, _dusk);
         _chatLog.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         _chatLog.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -901,6 +906,8 @@ public partial class StageController : Node3D
             _net.Leave();
             _broadcastBtn.Text = "BROADCAST";
             _netStatus.Text = "";
+            _ticketLabel.Visible = false;
+            _ticketLabel.Text = "";
             _netPeers = 0;
             return;
         }
@@ -910,6 +917,8 @@ public partial class StageController : Node3D
             _ticket = ticket;
             _broadcastBtn.Text = "STOP";
             _netStatus.Text = "Broadcasting. Hold T for voice. Show code copied to clipboard.";
+            _ticketLabel.Text = $"CODE: {_ticket}";
+            _ticketLabel.Visible = true;
             DisplayServer.ClipboardSet(_ticket);
         }
         else

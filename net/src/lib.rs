@@ -24,10 +24,6 @@ const RING_MAX: usize = 48000 * 10; // ~10s of f32 mono frames
 const CHAT_MAX: usize = 512;
 
 const KIND_SHOW_AUDIO: u8 = 1;
-static dbg: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static dbg_last_print: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-static rx_total: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static rx_last_print: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 const KIND_VOICE: u8 = 2;
 const KIND_CHAT: u8 = 3;
 const KIND_META: u8 = 4;
@@ -238,15 +234,12 @@ impl Session {
     // per-conn setup shared by host accept and viewer join
     async fn setup_conn(inner: &Arc<Inner>, conn: iroh::endpoint::Connection) {
         let remote = conn.remote_id();
-        eprintln!("[cov-net] setup_conn from {remote}");
         let (tx, rx) = mpsc::unbounded_channel::<Vec<u8>>();
         inner.conns.lock().unwrap().insert(remote, tx);
-        eprintln!("[cov-net] conns now {}", inner.conns.lock().unwrap().len());
         // writer: open our outbound stream first so the peer sees data
         let (mut send, _) = match conn.open_bi().await {
             Ok(p) => p,
-            Err(e) => {
-                eprintln!("[cov-net] open_bi failed: {e}");
+            Err(_) => {
                 inner.conns.lock().unwrap().remove(&remote);
                 return;
             }
@@ -282,7 +275,6 @@ impl Session {
         let conn_w = conn.clone();
         tokio::spawn(async move {
             conn_w.closed().await;
-            eprintln!("[cov-net] conn closed event, removing {remote}");
             inner_w.conns.lock().unwrap().remove(&remote);
             inner_w.remove_source(remote);
             writer.abort();
@@ -302,13 +294,6 @@ impl Session {
                     .chunks_exact(4)
                     .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                     .collect();
-                let n = rx_total.fetch_add(samples.len(), std::sync::atomic::Ordering::Relaxed) + samples.len();
-                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
-                let last = rx_last_print.load(std::sync::atomic::Ordering::Relaxed);
-                if now - last > 2000 {
-                    rx_last_print.store(now, std::sync::atomic::Ordering::Relaxed);
-                    eprintln!("[cov-net] rx: sources {} total {n}", inner.sources.lock().unwrap().len());
-                }
                 let src = inner.source(remote, rate);
                 Inner::ring_push(&src, &samples);
             }
@@ -498,13 +483,6 @@ impl Session {
     }
 
     pub fn push_show_audio(&self, samples: &[f32], rate: u32) {
-        let n = dbg.fetch_add(samples.len(), std::sync::atomic::Ordering::Relaxed) + samples.len();
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
-        let last = dbg_last_print.load(std::sync::atomic::Ordering::Relaxed);
-        if now - last > 2000 {
-            dbg_last_print.store(now, std::sync::atomic::Ordering::Relaxed);
-            eprintln!("[cov-net] hb: pushed total {n}, peers {}", self.inner.conns.lock().unwrap().len());
-        }
         let mut payload = Vec::with_capacity(4 + samples.len() * 4);
         payload.extend_from_slice(&rate.to_be_bytes());
         for s in samples {
@@ -618,16 +596,11 @@ unsafe fn cstr(p: *const c_char) -> String {
 /// Returns the ticket (caller must cov_net_free it), or null on error.
 #[no_mangle]
 pub unsafe extern "C" fn cov_net_host(name: *const c_char) -> *mut c_char {
-    eprintln!("[cov-net] cov_net_host called");
     let s = match Session::host(&cstr(name)) {
         Ok(s) => Arc::new(s),
-        Err(e) => {
-            eprintln!("cov_net_host: {e}");
-            return std::ptr::null_mut();
-        }
+        Err(_) => return std::ptr::null_mut(),
     };
     let ticket = s.ticket();
-    eprintln!("[cov-net] TICKET {ticket}");
     set_session(Some(s));
     CStringToFree(ticket)
 }
@@ -639,10 +612,7 @@ pub unsafe extern "C" fn cov_net_join(ticket: *const c_char, name: *const c_char
             set_session(Some(Arc::new(s)));
             0
         }
-        Err(e) => {
-            eprintln!("cov_net_join: {e}");
-            -1
-        }
+        Err(_) => -1
     }
 }
 

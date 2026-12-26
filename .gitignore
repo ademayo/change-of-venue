@@ -7,3 +7,5 @@
 
 .env
 net/target/
+.cargo/
+.rustup/

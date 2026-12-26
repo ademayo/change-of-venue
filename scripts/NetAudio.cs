@@ -135,13 +135,14 @@ public partial class NetAudio : Node
                     player = new AudioStreamPlayer3D
                     {
                         Stream = gen,
-                        GlobalPosition = new Vector3(Mathf.Sin(angle) * 2.2f, 1.0f, 2.5f + Mathf.Cos(angle) * 1.2f),
                         UnitSize = 2f,
                         MaxDistance = 40f,
                         VolumeDb = 10f,
                     };
                 }
                 AddChild(player);
+                if (player is AudioStreamPlayer3D sp)
+                    sp.GlobalPosition = new Vector3(Mathf.Sin(slot * 2.4f) * 2.2f, 1.0f, 2.5f + Mathf.Cos(slot * 2.4f) * 1.2f);
                 if (player is AudioStreamPlayer flat) flat.Play();
                 if (player is AudioStreamPlayer3D spatial) spatial.Play();
                 _players[slot] = player;
@@ -237,4 +238,3 @@ public partial class NetAudio : Node
 
     public override void _ExitTree() => CovNet.Leave();
 }
-\n
