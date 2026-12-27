@@ -172,7 +172,7 @@ public sealed class StagePerformer
         foreach (var name in OutfitCatalog.Tintable(Look.Gender))
         {
             if (!_meshes.TryGetValue(name, out MeshInstance3D? mi)) continue;
-            GarmentTint.Apply(mi, colour, name == "Tee" ? printLuma : null);
+            GarmentTint.Apply(mi, colour, name == "Tee" ? printLuma : null, name == "Tee" ? GarmentTint.TeeInflation : 0.008f);
         }
     }
 

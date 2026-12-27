@@ -62,8 +62,6 @@ MCP HUD readback (`LIVE · 1 LISTENER`) and the host tempo readback.
   rows, so large dark capsule silhouettes fill the frame and hide the venue
   set (`scripts/StageController.cs`, `SpawnAudience`/`BuildStageScene`).
   Viewer POV renders the venue and performer correctly.
-- Performer setup preview: the 3D preview area is mostly dark and does not
-  show the staged performers (`scripts/StageController.cs`, `FrameStage`).
 - Customizer: the character is shown from behind in performer look editing
   (`scripts/CharacterCustomizer.cs`).
 - Escape only opens Settings on the viewer stage; on the performer stage it

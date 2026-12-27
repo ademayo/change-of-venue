@@ -2417,12 +2417,13 @@ public partial class StageController : Node3D
         Vector2 view = GetViewport().GetVisibleRect().Size;
         _lastViewSize = view;
         var aspect = view.X / Mathf.Max(view.Y, 1f);
-        var tanV = Mathf.Tan(Mathf.DegToRad(_cam.Fov * 0.5f));
-        var tanH = tanV * aspect;
         var halfW = StageHalfWidth();
         var targetY = VenueCamTargetY[_venue];
         var halfH = VenueCamHalfH[_venue];
         var camHeight = VenueCamHeight[_venue];
+        var fov = 34f;
+        var tanV = Mathf.Tan(Mathf.DegToRad(fov * 0.5f));
+        var tanH = tanV * aspect;
         var dist = Mathf.Max(halfH / tanV, halfW / tanH) * 1.08f;
         var camX = 0f;
         var lookX = 0f;
@@ -2430,21 +2431,25 @@ public partial class StageController : Node3D
         var camY = targetY + camHeight;
         if (_screen == Screen.Setup)
         {
+            // Audience perspective while picking the venue/lineup; the performer POV
+            // looking out at the crowd only kicks in once the show starts.
             var vw = Mathf.Max(view.X, 1f);
             var vh = Mathf.Max(view.Y, 1f);
             var panel = Mathf.Clamp(440f / vw, 0f, 0.6f);
             var tray = Mathf.Clamp(250f / vh, 0f, 0.6f);
-            var availW = Mathf.Max(0.25f, 1f - panel);
-            var availH = Mathf.Max(0.25f, 1f - tray);
-            dist = Mathf.Max(halfH / (tanV * availH), halfW / (tanH * availW)) * 1.04f;
-            var dx = panel * tanH * dist;
-            var dy = tray * tanV * dist;
-            camX = -dx;
-            lookX = -dx;
-            lookY = targetY - dy;
-            camY = targetY + camHeight - dy;
+            var radius = Mathf.Max(VenueDeckRadius[_venue], (_count - 1) * StageSpacing() * 0.5f + 0.65f);
+            fov = 70f;
+            tanV = Mathf.Tan(Mathf.DegToRad(fov * 0.5f));
+            tanH = tanV * aspect;
+            // Same seat as the viewer spawn; keep the camera inside the house back wall (z=8).
+            dist = radius + 2.9f;
+            if (_venue < 4) dist = Mathf.Min(dist, 7.3f);
+            camX = -panel * tanH * dist;
+            lookX = camX;
+            lookY = targetY - tray * tanV * dist;
+            camY = 1.55f;
         }
-        _cam.Fov = 34f;
+        _cam.Fov = fov;
         _cam.Position = new Vector3(camX, camY, dist);
         _cam.LookAt(new Vector3(lookX, lookY, 0f));
     }

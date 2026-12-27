@@ -73,8 +73,8 @@ public static class OutfitCatalog
                 case 5: setVisible("Tee", true); setVisible("SuitBottom", true); break;
                 case 6: setVisible("Tee", true); setVisible("Jeans", true); break;
                 case 7: setVisible("Tee", true); setVisible("Jeans", true); break;
-                case 8: setVisible("Tee", true); setVisible("JeansTucked", true); break;
-                case 9: setVisible("Tee", true); setVisible("JeansTucked", true); break;
+                case 8: setVisible("Tee", true); setVisible("Jeans", true); break;
+                case 9: setVisible("Tee", true); setVisible("Jeans", true); break;
                 default: setVisible("SuitTop", true); setVisible("Jeans", true); break;
             }
         }

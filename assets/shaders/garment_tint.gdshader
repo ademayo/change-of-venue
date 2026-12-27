@@ -6,10 +6,12 @@ uniform vec3 garment_tint : source_color = vec3(1.0);
 uniform bool print_pattern = false;
 uniform float luma_min = 0.0;
 uniform float luma_max = 1.0;
+// Slight inflation keeps the body mesh from poking through sleeves at sharp bends;
+// tees need more so their hem clears jeans/shorts waistbands.
+uniform float inflation = 0.008;
 
 void vertex() {
-    // Slight inflation keeps the body mesh from poking through sleeves at sharp bends.
-    VERTEX += NORMAL * 0.008;
+    VERTEX += NORMAL * inflation;
 }
 
 void fragment() {

@@ -1473,7 +1473,7 @@ public partial class CharacterCustomizer : Node3D
         foreach (var name in OutfitCatalog.Tintable(_gender == "male" ? 0 : 1))
         {
             if (!_meshes.TryGetValue(name, out MeshInstance3D? mi)) continue;
-            GarmentTint.Apply(mi, _clothColor, name == "Tee" ? printLuma : null);
+            GarmentTint.Apply(mi, _clothColor, name == "Tee" ? printLuma : null, name == "Tee" ? GarmentTint.TeeInflation : 0.008f);
         }
     }
 

@@ -10,7 +10,9 @@ public static class GarmentTint
     private const string ShaderPath = "res://assets/shaders/garment_tint.gdshader";
     private static Shader? CachedShader;
 
-    public static void Apply(MeshInstance3D mesh, Color tint, Vector2? printLuma = null)
+    public const float TeeInflation = 0.02f;
+
+    public static void Apply(MeshInstance3D mesh, Color tint, Vector2? printLuma = null, float inflation = 0.008f)
     {
         if (mesh.Mesh is null) return;
         CachedShader ??= GD.Load<Shader>(ShaderPath);
@@ -22,6 +24,7 @@ public static class GarmentTint
             if (active is ShaderMaterial existing && existing.Shader == CachedShader)
             {
                 existing.SetShaderParameter("garment_tint", tint);
+                existing.SetShaderParameter("inflation", inflation);
                 SetPrintRange(existing, printLuma);
                 continue;
             }
@@ -31,6 +34,7 @@ public static class GarmentTint
             if (source?.AlbedoTexture is Texture2D texture)
                 material.SetShaderParameter("garment_texture", texture);
             material.SetShaderParameter("garment_tint", tint);
+            material.SetShaderParameter("inflation", inflation);
             SetPrintRange(material, printLuma);
             mesh.SetSurfaceOverrideMaterial(i, material);
         }
