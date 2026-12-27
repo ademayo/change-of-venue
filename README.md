@@ -34,7 +34,8 @@ cargo build --release --manifest-path net/Cargo.toml
 ```
 
 Build the net library before launching Godot: the C# layer loads
-`net/target/release/libcov_net.so` (override with `COV_NET_LIB`).
+`net/target/release/libcov_net.so` on Linux, `cov_net.dll` on Windows,
+`libcov_net.dylib` on macOS (override with `COV_NET_LIB`).
 
 ## Run
 

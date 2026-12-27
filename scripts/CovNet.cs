@@ -18,8 +18,11 @@ public static class CovNet
         Resolved = true;
         NativeLibrary.SetDllImportResolver(typeof(CovNet).Assembly, (libraryName, assembly, searchPath) =>
         {
+            var file = OperatingSystem.IsWindows() ? "cov_net.dll"
+                : OperatingSystem.IsMacOS() ? "libcov_net.dylib"
+                : "libcov_net.so";
             var path = Environment.GetEnvironmentVariable("COV_NET_LIB")
-                ?? ProjectSettings.GlobalizePath("res://net/target/release/libcov_net.so");
+                ?? ProjectSettings.GlobalizePath("res://net/target/release/" + file);
             return FileAccess.FileExists(path) ? NativeLibrary.Load(path) : IntPtr.Zero;
         });
     }

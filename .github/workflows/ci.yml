@@ -1,0 +1,178 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.8-stable
+  NIH_PLUG_REV: de421011f41a6d10fc8c7a6084e4f4dee0143683
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          pkgs="pkg-config libx11-dev libxcb1-dev libxkbcommon-dev libgl1-mesa-dev \
+            libfontconfig1 libxcursor1 libxinerama1 libxi6 libxrandr2 libgl1 unzip"
+          if apt-cache show libasound2t64 >/dev/null 2>&1; then
+            pkgs="$pkgs libasound2t64"
+          else
+            pkgs="$pkgs libasound2"
+          fi
+          sudo apt-get install -y --no-install-recommends $pkgs
+
+      - name: Install Godot (mono)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o godot.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_mono_linux_x86_64.zip"
+          unzip -q godot.zip -d godot
+          exe="$(find godot -maxdepth 3 -type f -name 'Godot_v*_mono_linux*.x86_64' | head -n1)"
+          test -n "$exe"
+          chmod +x "$exe"
+          sudo mkdir -p /opt/godot
+          sudo cp -a "$(dirname "$exe")"/. /opt/godot/
+          sudo ln -sf "/opt/godot/$(basename "$exe")" /usr/local/bin/godot-mono
+          godot-mono --version
+
+      - name: Build and test cov-net
+        run: |
+          cargo build --release --manifest-path net/Cargo.toml
+          cargo test --release --manifest-path net/Cargo.toml
+
+      - name: Build C# project
+        run: dotnet build ChangeOfVenue.csproj
+
+      - name: Test plugin crate
+        working-directory: plugin
+        env:
+          CARGO_TARGET_DIR: ../net/target
+        run: cargo test --release
+
+      - name: Install cargo-nih-plug
+        run: |
+          cargo install cargo-nih-plug \
+            --git https://github.com/robbert-vdh/nih-plug.git \
+            --rev "${NIH_PLUG_REV}" \
+            --locked
+
+      - name: Bundle CLAP + VST3
+        working-directory: plugin
+        env:
+          CARGO_TARGET_DIR: ../net/target
+        run: |
+          cargo-nih-plug nih-plug bundle cov-plugin --release
+          ls -la ../net/target/bundled
+
+      - name: Godot import + settings self-test
+        run: |
+          godot-mono --headless --path . --import
+          godot-mono --headless --path . -- --settings-selftest | tee /tmp/selftest.log
+          grep -q "settings ok" /tmp/selftest.log
+
+      - name: Headless two-instance E2E
+        run: tools/e2e.sh
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cov-plugin-linux
+          path: |
+            net/target/release/libcov_net.so
+            net/target/bundled/cov-plugin.clap
+            net/target/bundled/cov-plugin.vst3
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Godot (mono)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = $env:GODOT_VERSION
+          $zip = Join-Path $env:RUNNER_TEMP "godot.zip"
+          $url = "https://github.com/godotengine/godot-builds/releases/download/$ver/Godot_v${ver}_mono_win64.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $dest = Join-Path $env:RUNNER_TEMP "godot"
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          $exe = Get-ChildItem $dest -Recurse -Filter "*_mono_win64_console.exe" | Select-Object -First 1
+          if (-not $exe) { $exe = Get-ChildItem $dest -Recurse -Filter "*_mono_win64.exe" | Select-Object -First 1 }
+          if (-not $exe) { throw "Godot mono executable not found" }
+          "GODOT_BIN=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $exe.FullName --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build and test cov-net
+        run: |
+          cargo build --release --manifest-path net/Cargo.toml
+          cargo test --release --manifest-path net/Cargo.toml
+
+      - name: Build C# project
+        run: dotnet build ChangeOfVenue.csproj
+
+      - name: Test plugin crate
+        working-directory: plugin
+        env:
+          CARGO_TARGET_DIR: ../net/target
+        run: cargo test --release
+
+      - name: Install cargo-nih-plug
+        run: |
+          cargo install cargo-nih-plug `
+            --git https://github.com/robbert-vdh/nih-plug.git `
+            --rev $env:NIH_PLUG_REV `
+            --locked
+
+      - name: Bundle CLAP + VST3
+        shell: pwsh
+        working-directory: plugin
+        env:
+          CARGO_TARGET_DIR: ../net/target
+        run: |
+          cargo-nih-plug nih-plug bundle cov-plugin --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem ..\net\target\bundled
+
+      - name: Godot import + headless smoke
+        shell: pwsh
+        run: |
+          & $env:GODOT_BIN --headless --path . --import
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = & $env:GODOT_BIN --headless --path . -- --settings-selftest 2>&1 | Out-String
+          Write-Host $out
+          if ($out -notmatch "settings ok") { Write-Error "settings selftest failed"; exit 1 }
+          & $env:GODOT_BIN --headless --path . --quit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cov-plugin-windows
+          path: |
+            net/target/release/cov_net.dll
+            net/target/bundled/cov-plugin.clap
+            net/target/bundled/cov-plugin.vst3
+          if-no-files-found: error
