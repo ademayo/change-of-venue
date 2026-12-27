@@ -25,7 +25,10 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          pkgs="pkg-config libx11-dev libxcb1-dev libxkbcommon-dev libgl1-mesa-dev \
+          pkgs="pkg-config libx11-dev libx11-xcb-dev libxcursor-dev libxext-dev \
+            libxfixes-dev libxft-dev libxi-dev libxinerama-dev libxmu-dev \
+            libxrandr-dev libxrender-dev libxpresent-dev libxss-dev libxt-dev \
+            libxtst-dev libxxf86vm-dev libxcb1-dev libxkbcommon-dev libgl1-mesa-dev \
             libfontconfig1 libxcursor1 libxinerama1 libxi6 libxrandr2 libgl1 unzip"
           if apt-cache show libasound2t64 >/dev/null 2>&1; then
             pkgs="$pkgs libasound2t64"

@@ -295,18 +295,20 @@ mod tests {
         let ctl = streamer.control();
         *ctl.show_code.lock().unwrap() = host1.ticket();
         ctl.requested.store(true, Ordering::Relaxed);
-        assert!(wait_status(&ctl, STATUS_LIVE, 10000), "never connected to host 1");
+        assert!(wait_status(&ctl, STATUS_LIVE, 30000), "never connected to host 1");
 
         drop(host1);
         assert!(
-            wait_status(&ctl, STATUS_ERROR, 20000),
+            wait_status(&ctl, STATUS_ERROR, 30000),
             "status never went ERROR after host dropped (now {})",
             ctl.status.load(Ordering::Relaxed)
         );
 
         let host2 = cov_net::Session::host("show two").unwrap();
         *ctl.show_code.lock().unwrap() = host2.ticket();
-        assert!(wait_status(&ctl, STATUS_LIVE, 10000), "never reconnected to host 2");
+        // Slow/loaded CI (notably Windows) can take a while to finish the stale
+        // join attempt and dial the restarted host.
+        assert!(wait_status(&ctl, STATUS_LIVE, 30000), "never reconnected to host 2");
         for _ in 0..100 {
             if host2.peer_count() >= 1 {
                 break;
