@@ -76,8 +76,8 @@ def test_downmix_returns_frame_count_and_clamps_to_mono_capacity():
     # Returns one value per stereo frame, never more than _mono holds
     # (old bug could write past _mono when frames exceeded 2048).
     assert "return buffer.Length;" in down
-    assert "Math.Min(cap.GetFramesAvailable(), (uint)_mono.Length)" in down
-    assert down.index("Math.Min(") < down.index("cap.GetBuffer(")
+    # GetBuffer is only ever asked for as many frames as _mono can hold.
+    assert "cap.GetBuffer((int)Math.Min(cap.GetFramesAvailable(), (uint)_mono.Length))" in down
     assert "if (buffer.Length == 0) return 0;" in down
 
 
