@@ -296,8 +296,13 @@ public partial class StageController : Node3D
                 var stereo = new Vector2[available];
                 for (var i = 0; i < available; i++)
                 {
-                    var s = Mathf.Sin(_tonePhase * Mathf.Pi * 2f);
+                    // 2.5 Hz amplitude bursts give the tempo estimator periodic
+                    // onsets while never dropping to full silence.
+                    var t = _toneFrame / 48000f;
+                    var gate = t % 0.4f < 0.1f ? 1f : 0.25f;
+                    var s = Mathf.Sin(_tonePhase * Mathf.Pi * 2f) * gate;
                     _tonePhase = (_tonePhase + 440.0f / 48000.0f) % 1f;
+                    _toneFrame++;
                     stereo[i] = new Vector2(s, s);
                 }
                 _tonePb.PushBuffer(stereo);
@@ -2409,6 +2414,8 @@ public partial class StageController : Node3D
 
     private AudioStreamGeneratorPlayback? _tonePb;
     private float _tonePhase;
+    private int _toneFrame;
+    public int TempoUpdates { get; private set; }
     private float[] _monoBuf = Array.Empty<float>();
 
     private void PlayTestTone()
@@ -2418,6 +2425,8 @@ public partial class StageController : Node3D
         AddChild(player);
         _tonePb = (AudioStreamGeneratorPlayback)player.GetStreamPlayback();
         _tonePhase = 0f;
+        _toneFrame = 0;
+        TempoUpdates = 0;
     }
 
     private void PollAudio()
@@ -2444,6 +2453,7 @@ public partial class StageController : Node3D
             if (Mathf.Abs(next - _bpm) > 0.02f)
             {
                 _bpm = next;
+                TempoUpdates++;
                 foreach (StagePerformer actor in _actors) actor.SetTempo(_bpm);
             }
         }

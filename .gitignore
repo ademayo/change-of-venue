@@ -10,3 +10,5 @@ net/target/
 .cargo/
 .rustup/
 plugin/target/
+__pycache__/
+*.pyc

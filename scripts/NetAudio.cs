@@ -37,6 +37,8 @@ public partial class NetAudio : Node
     public Vector3 ListenerPosition => _localPos;
 
     public bool IsHost { get; private set; }
+    public long ReceivedFrames { get; private set; }
+    public long ShowReceivedFrames { get; private set; }
     public float MicLevel { get; private set; }
     public string LastJoinError { get; private set; } = "";
 
@@ -96,6 +98,8 @@ public partial class NetAudio : Node
     {
         CovNet.Leave();
         IsHost = false;
+        ReceivedFrames = 0;
+        ShowReceivedFrames = 0;
         foreach (Node p in _players.Values) p.QueueFree();
         _players.Clear();
         _playbacks.Clear();
@@ -317,6 +321,10 @@ public partial class NetAudio : Node
                     var rms = Mathf.Sqrt(sumSq / n) + peak * 0.25f;
                     _voiceActivity[info.Value.peer] = Mathf.Max(GetVoiceActivity(info.Value.peer), rms);
                 }
+                if (isShow && ShowReceivedFrames == 0)
+                    GD.Print($"[net] show audio slot={slot} peer={info.Value.peer} frames={n} peak={peak:0.000}");
+                ReceivedFrames += n;
+                if (isShow) ShowReceivedFrames += n;
                 if (pb.CanPushBuffer(n)) pb.PushBuffer(_stereoBuf[..n]);
             }
         }
