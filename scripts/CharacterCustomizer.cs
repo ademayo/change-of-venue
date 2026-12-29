@@ -48,15 +48,6 @@ public partial class CharacterCustomizer : Node3D
     private static readonly string[] AccessoryNames = { "None", "Glasses", "Shades", "Headphones" };
     private static readonly string[] AccessoryFiles = { "", "Glasses", "Sunglasses", "Headphones" };
 
-    private readonly Color _ink = new("#0F211C");
-    private readonly Color _black = new("#17332B");
-    private readonly Color _bone = new("#F2E9D8");
-    private readonly Color _amber = new("#F47049");
-    private readonly Color _teal = new("#8FC7E8");
-    private readonly Color _dusk = new("#9FB5A9");
-    private readonly Color _hairline = new("#355F50");
-
-    private FontFile _sans, _type, _label;
     private Camera3D? _cam;
 
     private Button[] _genderBtns, _bodyBtns, _outfitBtns, _accessoryBtns, _hairBtns, _hairColorBtns, _skinBtns, _instrumentBtns, _micBtns, _instColourBtns;
@@ -99,10 +90,6 @@ public partial class CharacterCustomizer : Node3D
 
     public override void _Ready()
     {
-        _sans = GD.Load<FontFile>("res://assets/fonts/FiraSans-Regular.ttf");
-        _type = GD.Load<FontFile>("res://assets/fonts/AlfaSlabOne-Regular.ttf");
-        _label = GD.Load<FontFile>("res://assets/fonts/FiraSans-SemiBold.ttf");
-
         _identity = PlayerIdentity.Load();
         ApplyIdentity();
 
@@ -125,7 +112,7 @@ public partial class CharacterCustomizer : Node3D
         _env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,
-            BackgroundColor = _ink,
+            BackgroundColor = UiTheme.Ink,
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
             AmbientLightColor = new Color(0.45f, 0.58f, 0.58f),
             AmbientLightEnergy = 0.28f,
@@ -230,23 +217,10 @@ public partial class CharacterCustomizer : Node3D
         layer.AddChild(root);
 
         // solid sidebar panel with a hairline edge
-        var panel = new ColorRect
-        {
-            Color = new Color(_black.R, _black.G, _black.B, 0.98f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        panel.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
-        panel.OffsetRight = 452;
-        root.AddChild(panel);
-
-        var edge = new ColorRect { Color = _hairline, MouseFilter = Control.MouseFilterEnum.Ignore };
-        edge.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
-        edge.OffsetLeft = 452;
-        edge.OffsetRight = 453;
-        root.AddChild(edge);
+        root.AddChild(UiTheme.Sidebar(452, alpha: 0.98f));
 
         var vbox = new VBoxContainer();
-        vbox.Theme = new Theme { DefaultFont = _sans, DefaultFontSize = 13 };
+        vbox.Theme = UiTheme.CreateTheme();
         vbox.SetAnchorsPreset(Control.LayoutPreset.LeftWide);
         // The panel is 452 wide: 18 of gutter on each side centres the content
         // in the background. OffsetLeft must not be 0 - anchored at the edge the
@@ -258,16 +232,10 @@ public partial class CharacterCustomizer : Node3D
         vbox.AddThemeConstantOverride("separation", 4);
         root.AddChild(vbox);
 
-        var kicker = new Label { Text = "CHANGE OF VENUE" };
-        kicker.AddThemeFontOverride("font", _label);
-        kicker.AddThemeFontSizeOverride("font_size", 12);
-        kicker.AddThemeColorOverride("font_color", _teal);
+        Label kicker = UiTheme.Kicker("CHANGE OF VENUE", UiTheme.AccentAlt);
         vbox.AddChild(kicker);
 
-        _wordLabel = new Label { Text = "CHARACTER CUSTOMIZER" };
-        _wordLabel.AddThemeFontOverride("font", _type);
-        _wordLabel.AddThemeFontSizeOverride("font_size", 24);
-        _wordLabel.AddThemeColorOverride("font_color", _bone);
+        _wordLabel = UiTheme.DisplayLabel("CHARACTER CUSTOMIZER", 24, UiTheme.Text);
         vbox.AddChild(_wordLabel);
         vbox.AddChild(Spacer(4));
 
@@ -279,13 +247,7 @@ public partial class CharacterCustomizer : Node3D
         };
         vbox.AddChild(scroll);
         VScrollBar scrollBar = scroll.GetVScrollBar();
-        scrollBar.CustomMinimumSize = new Vector2(8, 0);
-        var track = new StyleBoxFlat { BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.04f) };
-        var grabber = new StyleBoxFlat { BgColor = _hairline, CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4 };
-        scrollBar.AddThemeStyleboxOverride("scroll", track);
-        scrollBar.AddThemeStyleboxOverride("grabber", grabber);
-        scrollBar.AddThemeStyleboxOverride("grabber_highlight", grabber);
-        scrollBar.AddThemeStyleboxOverride("grabber_pressed", grabber);
+        UiTheme.StyleScrollbar(scrollBar);
 
         var body = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         body.AddThemeConstantOverride("separation", 4);
@@ -298,12 +260,12 @@ public partial class CharacterCustomizer : Node3D
             SelectAllOnFocus = !DisplayServer.IsTouchscreenAvailable(),
             CustomMinimumSize = new Vector2(0, 38),
         };
-        StyleField(_nameEdit);
+        UiTheme.StyleField(_nameEdit);
         _nameEdit.AddThemeFontSizeOverride("font_size", 15);
         _nameEdit.TextChanged += text => _playerName = text;
         _nameEdit.TextSubmitted += _ => ConfirmIdentity();
         body.AddChild(InlineRow("NAME", _nameEdit));
-        Divider(body);
+        UiTheme.Divider(body);
 
         var identity = new HBoxContainer();
         identity.AddThemeConstantOverride("separation", 12);
@@ -323,7 +285,7 @@ public partial class CharacterCustomizer : Node3D
             RefreshUi();
         }, out _bodyBtns));
         body.AddChild(identity);
-        Divider(body);
+        UiTheme.Divider(body);
 
         VBoxContainer outfitGrid = PillGrid(
             _gender == "male" ? OutfitCatalog.Male : OutfitCatalog.Female, _outfit, i =>
@@ -333,7 +295,7 @@ public partial class CharacterCustomizer : Node3D
                 RefreshUi();
             }, 4, out _outfitBtns, 11, 4, 4);
         body.AddChild(InlineRow("OUTFIT", outfitGrid));
-        Divider(body);
+        UiTheme.Divider(body);
 
         body.AddChild(SwatchColumn("CLOTHES COLOUR", ClothPalette, ColourIndex(), i =>
         {
@@ -341,10 +303,10 @@ public partial class CharacterCustomizer : Node3D
             ApplyAll();
             RefreshUi();
         }, out _clothBtns));
-        Divider(body);
+        UiTheme.Divider(body);
 
         _accessoryBtns = PillRow(body, "ACCESSORY", AccessoryNames, _accessory, SelectAccessory);
-        Divider(body);
+        UiTheme.Divider(body);
 
         _hairBtns = PillRow(body, "HAIR", HairsMale, 0, i =>
         {
@@ -353,7 +315,7 @@ public partial class CharacterCustomizer : Node3D
             ApplyHairColor();
             RefreshUi();
         });
-        Divider(body);
+        UiTheme.Divider(body);
 
         var tones = new HBoxContainer();
         tones.AddThemeConstantOverride("separation", 12);
@@ -373,9 +335,9 @@ public partial class CharacterCustomizer : Node3D
             RefreshUi();
         }, out _skinBtns));
         body.AddChild(tones);
-        Divider(body);
+        UiTheme.Divider(body);
 
-        body.AddChild(RowLabel("FACE"));
+        body.AddChild(UiTheme.RowLabel("FACE"));
         string[] faceNames = { "JAW", "CHIN", "CHEEKS", "NOSE WIDTH", "NOSE LENGTH", "LIPS" };
         string[] faceTips =
         {
@@ -399,20 +361,20 @@ public partial class CharacterCustomizer : Node3D
             }, out _faceSliders[i], out _faceValueLabels[i]));
             _faceSliders[i].TooltipText = faceTips[i];
         }
-        Divider(body);
+        UiTheme.Divider(body);
 
         _performerSection = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _performerSection.AddThemeConstantOverride("separation", 4);
         body.AddChild(_performerSection);
 
-        _performerSection.AddChild(RowLabel("INSTRUMENT"));
+        _performerSection.AddChild(UiTheme.RowLabel("INSTRUMENT"));
         _performerSection.AddChild(PillGrid(InstrumentNames, 0, SelectInstrument, 4, out _instrumentBtns, 12, 6, 4));
-        Divider(_performerSection);
+        UiTheme.Divider(_performerSection);
 
         _bodySection = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _bodySection.AddThemeConstantOverride("separation", 2);
         _performerSection.AddChild(_bodySection);
-        _bodySection.AddChild(RowLabel("BODY STYLE"));
+        _bodySection.AddChild(UiTheme.RowLabel("BODY STYLE"));
         _guitarStyleHost = PillGrid(InstrumentCatalog.GuitarNames, 0, SelectInstrumentStyle, 4, out _guitarStyleBtns, 11, 4, 4);
         _guitarStyleHost.Visible = false;
         _bodySection.AddChild(_guitarStyleHost);
@@ -421,17 +383,17 @@ public partial class CharacterCustomizer : Node3D
         _bodySection.AddChild(_bassStyleHost);
         _playStyleSection = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _playStyleSection.AddThemeConstantOverride("separation", 2);
-        _playStyleSection.AddChild(RowLabel("PLAYING STYLE"));
+        _playStyleSection.AddChild(UiTheme.RowLabel("PLAYING STYLE"));
         _playStyleHost = PillGrid(new[] { "RHYTHM", "LEAD" }, 0, SelectElectricLead, 2, out _playStyleBtns, 11, 4, 4);
         _playStyleSection.AddChild(_playStyleHost);
         _playStyleSection.Visible = false;
         _bodySection.AddChild(_playStyleSection);
-        Divider(_bodySection);
+        UiTheme.Divider(_bodySection);
 
         _instrumentBtns[5].TooltipText = "Keyboard";
         _instrumentBtns[6].TooltipText = "Turntablist";
         _micBtns = PillRow(_performerSection, "MIC", MicNames, 0, SelectMic);
-        Divider(_performerSection);
+        UiTheme.Divider(_performerSection);
 
         VBoxContainer instColourCol = SwatchColumn("INSTRUMENT COLOUR", _instSwatchColors, _instColour, SelectInstrumentColour, out _instColourBtns);
         var colourNames = new[] { "Original", "Amber", "Teal", "Cherry", "Ivory", "Midnight" };
@@ -443,9 +405,8 @@ public partial class CharacterCustomizer : Node3D
             Text = "RANDOMISE",
             CustomMinimumSize = new Vector2(0, 36),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            FocusMode = Control.FocusModeEnum.All,
         };
-        StylePillButton(rndBtn, 14, 10);
+        UiTheme.StylePillButton(rndBtn, 14, 10);
         rndBtn.Pressed += Randomise;
         vbox.AddChild(rndBtn);
 
@@ -453,30 +414,23 @@ public partial class CharacterCustomizer : Node3D
         {
             Text = "SAVE CHARACTER",
             CustomMinimumSize = new Vector2(0, 48),
-            FocusMode = Control.FocusModeEnum.All,
         };
-        StylePrimaryButton(_saveButton);
+        UiTheme.StylePrimaryButton(_saveButton);
         _saveButton.AddThemeFontSizeOverride("font_size", 16);
         _saveButton.Pressed += ConfirmIdentity;
         vbox.AddChild(_saveButton);
 
-        _summary = new Label { Text = "" };
-        _summary.AddThemeFontSizeOverride("font_size", 12);
-        _summary.AddThemeColorOverride("font_color", _dusk);
+        _summary = UiTheme.BodyLabel("", 12, UiTheme.TextMuted);
         vbox.AddChild(_summary);
 
-        _saveStatus = new Label { Text = "" };
-        _saveStatus.AddThemeFontSizeOverride("font_size", 12);
-        _saveStatus.AddThemeColorOverride("font_color", _amber);
+        _saveStatus = UiTheme.StatusLabel("", UiStatusTone.Success, 12);
         vbox.AddChild(_saveStatus);
 
-        var hint = new Label { Text = "DRAG TO ROTATE" };
+        Label hint = UiTheme.BodyLabel("DRAG TO ROTATE", 12, UiTheme.TextMuted);
         hint.SetAnchorsPreset(Control.LayoutPreset.BottomRight);
         hint.OffsetLeft = -220;
         hint.OffsetTop = -46;
         hint.OffsetRight = -52;
-        hint.AddThemeFontSizeOverride("font_size", 12);
-        hint.AddThemeColorOverride("font_color", _dusk);
         root.AddChild(hint);
     }
 
@@ -498,7 +452,7 @@ public partial class CharacterCustomizer : Node3D
         _identity.Name = DisplayName();
         _identity.Appearance = CurrentAppearance();
         _identity.Save();
-        _saveStatus.Text = "SAVED";
+        UiTheme.SetStatus(_saveStatus, "SAVED", UiStatusTone.Success);
     }
 
     private string DisplayName() =>
@@ -664,20 +618,11 @@ public partial class CharacterCustomizer : Node3D
 
     private static Control Spacer(int h) => new Control { CustomMinimumSize = new Vector2(0, h) };
 
-    private Label RowLabel(string text)
-    {
-        var l = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center };
-        l.AddThemeFontOverride("font", _label);
-        l.AddThemeFontSizeOverride("font_size", 12);
-        l.AddThemeColorOverride("font_color", _dusk);
-        return l;
-    }
-
     private HBoxContainer InlineRow(string title, Control control)
     {
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
-        Label label = RowLabel(title);
+        Label label = UiTheme.RowLabel(title);
         label.CustomMinimumSize = new Vector2(56, 0);
         row.AddChild(label);
         control.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -689,14 +634,11 @@ public partial class CharacterCustomizer : Node3D
     {
         var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         col.AddThemeConstantOverride("separation", 2);
-        col.AddChild(RowLabel(title));
+        col.AddChild(UiTheme.RowLabel(title));
         control.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         col.AddChild(control);
         return col;
     }
-
-    private void Divider(VBoxContainer parent) =>
-        parent.AddChild(new ColorRect { Color = _hairline, CustomMinimumSize = new Vector2(0, 1) });
 
     private HBoxContainer PillButtons(string[] labels, int selected, Action<int> onPick, out Button[] buttons, int fontSize = 13, int padding = 8, int separation = 6)
     {
@@ -758,7 +700,7 @@ public partial class CharacterCustomizer : Node3D
     {
         var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         row.AddThemeConstantOverride("separation", 8);
-        Label label = RowLabel(title);
+        Label label = UiTheme.RowLabel(title);
         label.CustomMinimumSize = new Vector2(96, 0);
         row.AddChild(label);
 
@@ -772,31 +714,14 @@ public partial class CharacterCustomizer : Node3D
             TicksOnBorders = true,
             CustomMinimumSize = new Vector2(0, 26),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            FocusMode = Control.FocusModeEnum.All,
         };
-        var track = new StyleBoxFlat { BgColor = _hairline, CornerRadiusTopLeft = 2, CornerRadiusTopRight = 2, CornerRadiusBottomLeft = 2, CornerRadiusBottomRight = 2 };
-        track.ContentMarginTop = 3;
-        track.ContentMarginBottom = 3;
-        var fill = new StyleBoxFlat { BgColor = _amber, CornerRadiusTopLeft = 2, CornerRadiusTopRight = 2, CornerRadiusBottomLeft = 2, CornerRadiusBottomRight = 2 };
-        fill.ContentMarginTop = 3;
-        fill.ContentMarginBottom = 3;
-        slider.AddThemeStyleboxOverride("slider", track);
-        slider.AddThemeStyleboxOverride("grabber_area", fill);
-        slider.AddThemeStyleboxOverride("grabber_area_highlight", fill);
-        slider.AddThemeIconOverride("grabber", GrabberIcon(_bone));
-        slider.AddThemeIconOverride("grabber_highlight", GrabberIcon(_amber));
-        slider.AddThemeIconOverride("grabber_disabled", GrabberIcon(_hairline));
+        UiTheme.StyleSlider(slider);
         row.AddChild(slider);
 
-        var readout = new Label
-        {
-            Text = FormatFaceValue(value),
-            CustomMinimumSize = new Vector2(26, 0),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        readout.AddThemeFontSizeOverride("font_size", 12);
-        readout.AddThemeColorOverride("font_color", _dusk);
+        Label readout = UiTheme.BodyLabel(FormatFaceValue(value), 12, UiTheme.TextMuted);
+        readout.CustomMinimumSize = new Vector2(26, 0);
+        readout.HorizontalAlignment = HorizontalAlignment.Right;
+        readout.VerticalAlignment = VerticalAlignment.Center;
         valueLabel = readout;
         row.AddChild(readout);
 
@@ -818,23 +743,7 @@ public partial class CharacterCustomizer : Node3D
     private void SetFaceReadout(Label readout, int value)
     {
         readout.Text = FormatFaceValue(value);
-        readout.AddThemeColorOverride("font_color", value == CharacterAppearance.FaceNeutral ? _dusk : _amber);
-    }
-
-    private static Texture2D GrabberIcon(Color color)
-    {
-        var image = Image.Create(16, 16, false, Image.Format.Rgba8);
-        image.Fill(Colors.Transparent);
-        for (var y = 0; y < 16; y++)
-        {
-            for (var x = 0; x < 16; x++)
-            {
-                var dx = x - 7.5f;
-                var dy = y - 7.5f;
-                if (dx * dx + dy * dy <= 30f) image.SetPixel(x, y, color);
-            }
-        }
-        return ImageTexture.CreateFromImage(image);
+        readout.AddThemeColorOverride("font_color", value == CharacterAppearance.FaceNeutral ? UiTheme.TextMuted : UiTheme.Accent);
     }
 
     private void SetFaceValue(int index, int value)
@@ -851,7 +760,7 @@ public partial class CharacterCustomizer : Node3D
         }
     }
 
-    private HBoxContainer SwatchButtons(Color[] colors, int selected, Action<int> onPick, bool round, out Button[] buttons)
+    private HBoxContainer SwatchButtons(Color[] colors, int selected, Action<int> onPick, out Button[] buttons)
     {
         var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         row.AddThemeConstantOverride("separation", 6);
@@ -867,24 +776,8 @@ public partial class CharacterCustomizer : Node3D
                 ButtonPressed = idx == selected,
                 CustomMinimumSize = new Vector2(32, 32),
                 SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin,
-                FocusMode = Control.FocusModeEnum.All,
             };
-            var sb = new StyleBoxFlat { BgColor = colors[i] };
-            var r = round ? 16 : 6;
-            sb.CornerRadiusTopLeft = r; sb.CornerRadiusTopRight = r;
-            sb.CornerRadiusBottomLeft = r; sb.CornerRadiusBottomRight = r;
-            sb.BorderColor = new Color(1, 1, 1, 0.35f);
-            sb.SetBorderWidthAll(2);
-            b.AddThemeStyleboxOverride("normal", sb);
-            b.AddThemeStyleboxOverride("hover", sb);
-            var pressed = (StyleBoxFlat)sb.Duplicate();
-            pressed.SetBorderWidthAll(2);
-            pressed.BorderColor = _amber;
-            var focus = (StyleBoxFlat)sb.Duplicate();
-            focus.SetBorderWidthAll(2);
-            focus.BorderColor = _teal;
-            b.AddThemeStyleboxOverride("pressed", pressed);
-            b.AddThemeStyleboxOverride("focus", focus);
+            UiTheme.StyleSwatchButton(b, colors[i]);
             b.Pressed += () => onPick(idx);
             row.AddChild(b);
             buttons[i] = b;
@@ -894,7 +787,7 @@ public partial class CharacterCustomizer : Node3D
 
     private VBoxContainer SwatchColumn(string title, Color[] colors, int selected, Action<int> onPick, out Button[] buttons)
     {
-        HBoxContainer row = SwatchButtons(colors, selected, onPick, true, out buttons);
+        HBoxContainer row = SwatchButtons(colors, selected, onPick, out buttons);
         return Labeled(title, row);
     }
 
@@ -907,147 +800,12 @@ public partial class CharacterCustomizer : Node3D
             ButtonPressed = selected,
             CustomMinimumSize = new Vector2(0, 34),
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            FocusMode = Control.FocusModeEnum.All,
         };
-        StylePillButton(b, fontSize, padding);
+        UiTheme.StylePillButton(b, fontSize, padding);
         return b;
     }
 
-    private void StyleField(LineEdit edit)
-    {
-        var normal = new StyleBoxFlat
-        {
-            BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.03f),
-            CornerRadiusTopLeft = 2,
-            CornerRadiusTopRight = 2,
-            CornerRadiusBottomLeft = 2,
-            CornerRadiusBottomRight = 2,
-            ContentMarginLeft = 10,
-            ContentMarginRight = 10,
-        };
-        normal.SetBorderWidthAll(1);
-        normal.BorderColor = _hairline;
-        var focus = (StyleBoxFlat)normal.Duplicate();
-        focus.BorderColor = _teal;
-        edit.AddThemeStyleboxOverride("normal", normal);
-        edit.AddThemeStyleboxOverride("focus", focus);
-        edit.AddThemeFontOverride("font", _sans);
-        edit.AddThemeColorOverride("font_color", _bone);
-        edit.AddThemeColorOverride("font_placeholder_color", _dusk);
-        edit.AddThemeColorOverride("caret_color", _amber);
-        edit.AddThemeColorOverride("selection_color", new Color(_amber.R, _amber.G, _amber.B, 0.35f));
-    }
-
-    private void StylePrimaryButton(Button b)
-    {
-        var normal = new StyleBoxFlat
-        {
-            BgColor = _amber,
-            CornerRadiusTopLeft = 2,
-            CornerRadiusTopRight = 2,
-            CornerRadiusBottomLeft = 2,
-            CornerRadiusBottomRight = 2,
-            ContentMarginLeft = 18,
-            ContentMarginRight = 18,
-        };
-        var hover = (StyleBoxFlat)normal.Duplicate();
-        hover.BgColor = _teal;
-        var focus = new StyleBoxFlat
-        {
-            BgColor = new Color(0, 0, 0, 0),
-            BorderColor = _teal,
-            CornerRadiusTopLeft = 2,
-            CornerRadiusTopRight = 2,
-            CornerRadiusBottomLeft = 2,
-            CornerRadiusBottomRight = 2,
-        };
-        focus.SetBorderWidthAll(2);
-        var disabled = (StyleBoxFlat)normal.Duplicate();
-        disabled.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.08f);
-        disabled.BorderColor = _hairline;
-        disabled.SetBorderWidthAll(1);
-        b.AddThemeStyleboxOverride("normal", normal);
-        b.AddThemeStyleboxOverride("hover", hover);
-        b.AddThemeStyleboxOverride("pressed", hover);
-        b.AddThemeStyleboxOverride("focus", focus);
-        b.AddThemeStyleboxOverride("disabled", disabled);
-        b.AddThemeColorOverride("font_color", _ink);
-        b.AddThemeColorOverride("font_hover_color", _ink);
-        b.AddThemeColorOverride("font_pressed_color", _ink);
-        b.AddThemeColorOverride("font_focus_color", _ink);
-        b.AddThemeColorOverride("font_disabled_color", _dusk);
-    }
-
-    private void StylePillButton(Button b, int fontSize = 15, int padding = 12)
-    {
-        var normal = new StyleBoxFlat
-        {
-            BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.03f),
-            CornerRadiusTopLeft = 2,
-            CornerRadiusTopRight = 2,
-            CornerRadiusBottomLeft = 2,
-            CornerRadiusBottomRight = 2,
-            ContentMarginLeft = padding,
-            ContentMarginRight = padding,
-        };
-        normal.SetBorderWidthAll(1);
-        normal.BorderColor = _hairline;
-
-        var hover = (StyleBoxFlat)normal.Duplicate();
-        hover.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.07f);
-        hover.BorderColor = _amber;
-
-        var pressed = (StyleBoxFlat)normal.Duplicate();
-        pressed.BgColor = _amber;
-        pressed.BorderColor = _amber;
-
-        var focus = new StyleBoxFlat
-        {
-            BgColor = new Color(0, 0, 0, 0),
-            BorderColor = _teal,
-            CornerRadiusTopLeft = 2,
-            CornerRadiusTopRight = 2,
-            CornerRadiusBottomLeft = 2,
-            CornerRadiusBottomRight = 2,
-        };
-        focus.SetBorderWidthAll(2);
-
-        var disabled = (StyleBoxFlat)normal.Duplicate();
-        disabled.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.02f);
-        disabled.BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.08f);
-
-        b.AddThemeStyleboxOverride("normal", normal);
-        b.AddThemeStyleboxOverride("hover", hover);
-        b.AddThemeStyleboxOverride("pressed", pressed);
-        b.AddThemeStyleboxOverride("focus", focus);
-        b.AddThemeStyleboxOverride("disabled", disabled);
-        b.AddThemeFontOverride("font", _sans);
-        b.AddThemeFontSizeOverride("font_size", fontSize);
-        b.AddThemeColorOverride("font_color", _bone);
-        b.AddThemeColorOverride("font_hover_color", _bone);
-        b.AddThemeColorOverride("font_pressed_color", _ink);
-        b.AddThemeColorOverride("font_focus_color", _bone);
-        b.AddThemeColorOverride("font_disabled_color", _dusk);
-    }
-
     // ---- state sync -------------------------------------------------------
-
-    private void RestyleSwatch(Button b, Color color)
-    {
-        var sb = new StyleBoxFlat { BgColor = color };
-        sb.CornerRadiusTopLeft = 16; sb.CornerRadiusTopRight = 16;
-        sb.CornerRadiusBottomLeft = 16; sb.CornerRadiusBottomRight = 16;
-        sb.BorderColor = new Color(1, 1, 1, 0.35f);
-        sb.SetBorderWidthAll(2);
-        b.AddThemeStyleboxOverride("normal", sb);
-        b.AddThemeStyleboxOverride("hover", sb);
-        var pressed = (StyleBoxFlat)sb.Duplicate();
-        pressed.BorderColor = _amber;
-        b.AddThemeStyleboxOverride("pressed", pressed);
-        var focus = (StyleBoxFlat)sb.Duplicate();
-        focus.BorderColor = _teal;
-        b.AddThemeStyleboxOverride("focus", focus);
-    }
 
     private void RefreshUi()
     {
@@ -1101,7 +859,7 @@ public partial class CharacterCustomizer : Node3D
         _instSwatchColors[0] = InstrumentTint.Swatch(_instrument, 0);
         if (_instColourBtns is not null)
         {
-            RestyleSwatch(_instColourBtns[0], _instSwatchColors[0]);
+            UiTheme.StyleSwatchButton(_instColourBtns[0], _instSwatchColors[0]);
             for (var i = 0; i < _instColourBtns.Length; i++) _instColourBtns[i].ButtonPressed = i == _instColour;
         }
         if (_clothBtns is not null)
@@ -1231,7 +989,7 @@ public partial class CharacterCustomizer : Node3D
     {
         _env.BackgroundMode = Godot.Environment.BGMode.Color;
         _env.Sky = null;
-        _env.BackgroundColor = _ink;
+        _env.BackgroundColor = UiTheme.Ink;
         _env.AmbientLightColor = new Color(0.45f, 0.58f, 0.58f);
         _env.AmbientLightEnergy = 0.28f;
         _env.GlowEnabled = false;

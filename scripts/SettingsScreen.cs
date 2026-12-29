@@ -167,16 +167,6 @@ public sealed class SettingsData
 /// <summary>Settings overlay: Display / Audio / Network / Controls. House Lights palette.</summary>
 public partial class SettingsScreen : Control
 {
-    private readonly Color _ink = new("#0F211C");
-    private readonly Color _panel = new("#17332B");
-    private readonly Color _bone = new("#F2E9D8");
-    private readonly Color _amber = new("#F47049");
-    private readonly Color _teal = new("#8FC7E8");
-    private readonly Color _dusk = new("#9FB5A9");
-    private readonly Color _hairline = new("#355F50");
-    private readonly FontFile _sans = GD.Load<FontFile>("res://assets/fonts/FiraSans-Regular.ttf");
-    private readonly FontFile _label = GD.Load<FontFile>("res://assets/fonts/FiraSans-SemiBold.ttf");
-
     private StageController? _stage;
     private NetAudio? _net;
     private VBoxContainer _body = null!;
@@ -196,10 +186,8 @@ public partial class SettingsScreen : Control
         _built = true;
         MouseFilter = MouseFilterEnum.Stop;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        var backdrop = new ColorRect { Color = new Color(_ink.R, _ink.G, _ink.B, 1f), MouseFilter = MouseFilterEnum.Stop };
-        AddChild(backdrop);
-        backdrop.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        Theme = UiTheme.CreateTheme();
+        AddChild(UiTheme.Backdrop());
 
         var center = new CenterContainer();
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -211,13 +199,13 @@ public partial class SettingsScreen : Control
 
         var head = new HBoxContainer();
         col.AddChild(head);
-        head.AddChild(Title("SETTINGS", 34, _bone));
+        head.AddChild(UiTheme.DisplayLabel("SETTINGS", 34, UiTheme.Text));
         head.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         var close = new Button { Text = "CLOSE" };
-        StyleButton(close);
+        UiTheme.StylePillButton(close, 12, 12, 8);
         close.Pressed += CloseOverlay;
         head.AddChild(close);
-        col.AddChild(new ColorRect { Color = _hairline, CustomMinimumSize = new Vector2(0, 1) });
+        UiTheme.Divider(col);
 
         var scroll = new ScrollContainer
         {
@@ -226,6 +214,7 @@ public partial class SettingsScreen : Control
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
         };
         col.AddChild(scroll);
+        UiTheme.StyleScrollbar(scroll.GetVScrollBar());
         _body = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         _body.AddThemeConstantOverride("separation", 10);
         scroll.AddChild(_body);
@@ -313,7 +302,7 @@ public partial class SettingsScreen : Control
         _micMeter = Body("MIC LEVEL  ........................");
         _body.AddChild(_micMeter);
         _pttBtn = new Button { Text = $"PTT KEY  ·  {s.PttKey.ToUpperInvariant()}", CustomMinimumSize = new Vector2(0, 36) };
-        StyleButton(_pttBtn);
+        UiTheme.StylePillButton(_pttBtn, 12, 12, 8);
         _pttBtn.Pressed += () =>
         {
             _capturingKey = true;
@@ -323,13 +312,13 @@ public partial class SettingsScreen : Control
         Slider("VOICE RADIUS (M)", 5f, 60f, 1f, s.VoiceRadiusM, v => { s.VoiceRadiusM = v; Apply(s); });
 
         Section("NETWORK");
-        _netInfo = Body("", 13, _dusk);
+        _netInfo = Body("", 13, UiTheme.TextMuted);
         _body.AddChild(_netInfo);
         var netRow = new HBoxContainer();
         netRow.AddThemeConstantOverride("separation", 8);
         _body.AddChild(netRow);
         var copy = new Button { Text = "COPY SHOW CODE" };
-        StyleButton(copy);
+        UiTheme.StylePillButton(copy, 12, 12, 8);
         copy.Pressed += () =>
         {
             var ticket = _stage?.ActiveTicket ?? "";
@@ -337,7 +326,7 @@ public partial class SettingsScreen : Control
         };
         netRow.AddChild(copy);
         var disconnect = new Button { Text = "DISCONNECT" };
-        StyleButton(disconnect);
+        UiTheme.StylePillButton(disconnect, 12, 12, 8);
         disconnect.Pressed += () => _stage?.DisconnectShow();
         netRow.AddChild(disconnect);
 
@@ -367,11 +356,9 @@ public partial class SettingsScreen : Control
 
     private void Section(string title)
     {
-        Label l = Title(title, 13, _teal);
-        l.AddThemeConstantOverride("outline_size", 0);
         _body.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
-        _body.AddChild(l);
-        _body.AddChild(new ColorRect { Color = new Color(_hairline.R, _hairline.G, _hairline.B, 0.6f), CustomMinimumSize = new Vector2(0, 1) });
+        _body.AddChild(UiTheme.Kicker(title, UiTheme.AccentAlt, 13));
+        UiTheme.Divider(_body, 0.6f);
     }
 
     private void Slider(string title, float min, float max, float step, float value, Action<float> onChanged)
@@ -379,10 +366,10 @@ public partial class SettingsScreen : Control
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 12);
         _body.AddChild(row);
-        Label label = Body(title, 12, _dusk);
+        Label label = Body(title, 12, UiTheme.TextMuted);
         label.CustomMinimumSize = new Vector2(210, 0);
         row.AddChild(label);
-        Label valLabel = Body(step < 1f ? value.ToString("0.00") : value.ToString("0"), 12, _bone);
+        Label valLabel = Body(step < 1f ? value.ToString("0.00") : value.ToString("0"), 12, UiTheme.Text);
         valLabel.CustomMinimumSize = new Vector2(64, 0);
         var slider = new HSlider
         {
@@ -393,6 +380,7 @@ public partial class SettingsScreen : Control
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 24),
         };
+        UiTheme.StyleSlider(slider);
         slider.ValueChanged += v =>
         {
             valLabel.Text = step < 1f ? v.ToString("0.00") : v.ToString("0");
@@ -407,10 +395,10 @@ public partial class SettingsScreen : Control
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 12);
         _body.AddChild(row);
-        Label label = Body(title, 12, _dusk);
+        Label label = Body(title, 12, UiTheme.TextMuted);
         label.CustomMinimumSize = new Vector2(210, 0);
         row.AddChild(label);
-        var check = new CheckButton { ButtonPressed = value };
+        var check = new CheckButton { ButtonPressed = value, FocusMode = Control.FocusModeEnum.All };
         check.Toggled += v => onChanged(v);
         row.AddChild(check);
     }
@@ -420,10 +408,10 @@ public partial class SettingsScreen : Control
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 12);
         _body.AddChild(row);
-        Label label = Body(title, 12, _dusk);
+        Label label = Body(title, 12, UiTheme.TextMuted);
         label.CustomMinimumSize = new Vector2(210, 0);
         row.AddChild(label);
-        var opt = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34) };
+        var opt = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 34), FocusMode = Control.FocusModeEnum.All };
         var selected = -1;
         for (var i = 0; i < options.Length; i++)
         {
@@ -466,47 +454,6 @@ public partial class SettingsScreen : Control
 
     private static string Trunc(string s, int n) => s.Length <= n ? s : s[..n] + "…";
 
-    private Label Title(string text, int size, Color color)
-    {
-        var l = new Label { Text = text };
-        l.AddThemeFontOverride("font", _label);
-        l.AddThemeFontSizeOverride("font_size", size);
-        l.AddThemeColorOverride("font_color", color);
-        return l;
-    }
-
-    private Label Body(string text, int size = 13, Color? color = null)
-    {
-        var l = new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart };
-        l.AddThemeFontOverride("font", _sans);
-        l.AddThemeFontSizeOverride("font_size", size);
-        l.AddThemeColorOverride("font_color", color ?? _bone);
-        return l;
-    }
-
-    private void StyleButton(Button b)
-    {
-        var normal = new StyleBoxFlat { BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.03f), ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 8, ContentMarginBottom = 8 };
-        normal.SetBorderWidthAll(1);
-        normal.BorderColor = _hairline;
-        normal.CornerRadiusTopLeft = 2; normal.CornerRadiusTopRight = 2;
-        normal.CornerRadiusBottomLeft = 2; normal.CornerRadiusBottomRight = 2;
-        var hover = (StyleBoxFlat)normal.Duplicate();
-        hover.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.07f);
-        hover.BorderColor = _amber;
-        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
-        focus.SetBorderWidthAll(2);
-        focus.CornerRadiusTopLeft = 2; focus.CornerRadiusTopRight = 2;
-        focus.CornerRadiusBottomLeft = 2; focus.CornerRadiusBottomRight = 2;
-        b.AddThemeStyleboxOverride("normal", normal);
-        b.AddThemeStyleboxOverride("hover", hover);
-        b.AddThemeStyleboxOverride("pressed", hover);
-        b.AddThemeStyleboxOverride("focus", focus);
-        b.AddThemeFontOverride("font", _label);
-        b.AddThemeFontSizeOverride("font_size", 12);
-        b.AddThemeColorOverride("font_color", _bone);
-        b.AddThemeColorOverride("font_hover_color", _amber);
-        b.AddThemeColorOverride("font_pressed_color", _amber);
-        b.AddThemeColorOverride("font_focus_color", _bone);
-    }
+    private Label Body(string text, int size = 13, Color? color = null) =>
+        UiTheme.BodyLabel(text, size, color ?? UiTheme.Text, wrap: true);
 }

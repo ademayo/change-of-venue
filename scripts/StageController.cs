@@ -13,18 +13,6 @@ public partial class StageController : Node3D
 
     private readonly CharacterCustomizer _host;
     private readonly Camera3D _cam;
-    private readonly FontFile _sans = GD.Load<FontFile>("res://assets/fonts/FiraSans-Regular.ttf");
-    private readonly FontFile _type = GD.Load<FontFile>("res://assets/fonts/AlfaSlabOne-Regular.ttf");
-    private readonly FontFile _label = GD.Load<FontFile>("res://assets/fonts/FiraSans-SemiBold.ttf");
-
-    private readonly Color _ink = new("#0F211C");
-    private readonly Color _black = new("#17332B");
-    private readonly Color _bone = new("#F2E9D8");
-    private readonly Color _amber = new("#F47049");
-    private readonly Color _teal = new("#8FC7E8");
-    private readonly Color _dusk = new("#9FB5A9");
-    private readonly Color _hairline = new("#355F50");
-
     private static readonly string[] InstrumentNames = { "SINGER", "ELECTRIC", "ACOUSTIC", "BASS", "DRUMS", "KEYS", "DJ" };
     private static readonly int[] DefaultInstruments = { 0, 1, 4, 2, 3, 5 };
     private static readonly string[] VenueTypes = { "DIVE BAR", "CLUB", "THEATER", "ARENA", "FESTIVAL" };
@@ -404,14 +392,13 @@ public partial class StageController : Node3D
         foreach (Node child in _crowdList.GetChildren()) child.QueueFree();
         foreach (ViewerProxy p in _viewerProxies.Values)
         {
-            var row = new HBoxContainer();
-            row.AddThemeConstantOverride("separation", 8);
-            Label name = BodyLabel(p.IsPlugin ? $"STREAM  ·  {p.Name}" : p.Name, 12, p.IsPlugin ? _teal : _bone);
+            HBoxContainer row = UiTheme.ListRow();
+            Label name = UiTheme.BodyLabel(p.IsPlugin ? $"STREAM  ·  {p.Name}" : p.Name, 12, p.IsPlugin ? UiTheme.AccentAlt : UiTheme.Text);
             name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             name.ClipText = true;
             row.AddChild(name);
             var bars = Mathf.Clamp(Mathf.RoundToInt(p.VoiceActivity * 12f), 0, 8);
-            Label meter = BodyLabel(new string('|', bars).PadRight(8, '·'), 11, p.VoiceActivity > 0.01f ? _amber : _hairline);
+            Label meter = UiTheme.BodyLabel(new string('|', bars).PadRight(8, '·'), 11, p.VoiceActivity > 0.01f ? UiTheme.Accent : UiTheme.Hairline);
             row.AddChild(meter);
             _crowdList.AddChild(row);
         }
@@ -423,12 +410,12 @@ public partial class StageController : Node3D
         if (_crowdMap is null) return;
         Vector2 size = _crowdMap.Size;
         var rect = new Rect2(Vector2.Zero, size);
-        _crowdMap.DrawRect(rect, new Color(_ink.R, _ink.G, _ink.B, 0.85f));
-        _crowdMap.DrawRect(rect, _hairline, false, 1f);
+        _crowdMap.DrawRect(rect, new Color(UiTheme.Ink.R, UiTheme.Ink.G, UiTheme.Ink.B, 0.85f));
+        _crowdMap.DrawRect(rect, UiTheme.Hairline, false, 1f);
         // Stage deck at the top (negative Z is up on the map)
         var stageCenter = new Vector2(size.X * 0.5f, 18f);
-        _crowdMap.DrawCircle(stageCenter, Mathf.Min(size.X * 0.28f, 46f), new Color(_amber.R, _amber.G, _amber.B, 0.35f));
-        _crowdMap.DrawArc(stageCenter, Mathf.Min(size.X * 0.28f, 46f), 0f, Mathf.Tau, 24, _amber, 2f);
+        _crowdMap.DrawCircle(stageCenter, Mathf.Min(size.X * 0.28f, 46f), new Color(UiTheme.Accent.R, UiTheme.Accent.G, UiTheme.Accent.B, 0.35f));
+        _crowdMap.DrawArc(stageCenter, Mathf.Min(size.X * 0.28f, 46f), 0f, Mathf.Tau, 24, UiTheme.Accent, 2f);
         var zSpan = Mathf.Max(0.1f, _walkZMax - _walkZMin);
         foreach (ViewerProxy p in _viewerProxies.Values)
         {
@@ -436,9 +423,9 @@ public partial class StageController : Node3D
             var nz = Mathf.Clamp((p.Position.Z - _walkZMin) / zSpan, 0f, 1f);
             var dot = new Vector2(nx * size.X, 52f + nz * Mathf.Max(1f, size.Y - 64f));
             var active = p.VoiceActivity > 0.01f;
-            _crowdMap.DrawCircle(dot, active ? 6f : 4f, active ? _teal : _dusk);
+            _crowdMap.DrawCircle(dot, active ? 6f : 4f, active ? UiTheme.AccentAlt : UiTheme.TextMuted);
             if (!string.IsNullOrEmpty(p.Name))
-                _crowdMap.DrawString(_sans, dot + new Vector2(8f, 4f), p.Name.Length > 10 ? p.Name[..10] : p.Name, HorizontalAlignment.Left, -1, 11, _bone);
+                _crowdMap.DrawString(UiTheme.Sans, dot + new Vector2(8f, 4f), p.Name.Length > 10 ? p.Name[..10] : p.Name, HorizontalAlignment.Left, -1, 11, UiTheme.Text);
         }
     }
 
@@ -471,10 +458,10 @@ public partial class StageController : Node3D
         {
             _isViewer = false;
             ShowViewer();
-            if (_viewerStatus != null) _viewerStatus.Text = "Disconnected.";
+            if (_viewerStatus != null) UiTheme.SetStatus(_viewerStatus, "Disconnected.", UiStatusTone.Muted);
             return;
         }
-        if (_netStatus != null) _netStatus.Text = "Disconnected.";
+        if (_netStatus != null) UiTheme.SetStatus(_netStatus, "Disconnected.", UiStatusTone.Muted);
     }
 
     // ---- navigation -------------------------------------------------------
@@ -526,7 +513,7 @@ public partial class StageController : Node3D
         _changeModeBtn.Visible = true;
         _editorHud.Visible = false;
         if (_viewerPanel != null) _viewerPanel.Visible = true;
-        if (_viewerStatus != null) _viewerStatus.Text = "Paste a show code or find a show on the local network.";
+        if (_viewerStatus != null) UiTheme.SetStatus(_viewerStatus, "Paste a show code or find a show on the local network.", UiStatusTone.Info);
         if (_viewerShowsList != null)
         {
             foreach (Node child in _viewerShowsList.GetChildren()) child.QueueFree();
@@ -685,7 +672,7 @@ public partial class StageController : Node3D
         BuildEditorHud();
 
         _changeModeBtn = new Button { Text = "CHANGE MODE" };
-        StylePillButton(_changeModeBtn, 12, 12);
+        UiTheme.StylePillButton(_changeModeBtn, 12, 12);
         _changeModeBtn.SetAnchorsPreset(Control.LayoutPreset.TopRight);
         _changeModeBtn.OffsetLeft = -190;
         _changeModeBtn.OffsetRight = -24;
@@ -700,7 +687,7 @@ public partial class StageController : Node3D
         _modesPanel = new Control { MouseFilter = Control.MouseFilterEnum.Stop };
         _modesPanel.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _root.AddChild(_modesPanel);
-        _modesPanel.AddChild(FullRect(new ColorRect { Color = _ink, MouseFilter = Control.MouseFilterEnum.Stop }));
+        _modesPanel.AddChild(UiTheme.Backdrop());
 
         var center = new CenterContainer();
         center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -710,7 +697,7 @@ public partial class StageController : Node3D
         col.AddThemeConstantOverride("separation", 10);
         center.AddChild(col);
 
-        Label kicker = Kicker("CHANGE OF VENUE");
+        Label kicker = UiTheme.Kicker("CHANGE OF VENUE");
         col.AddChild(kicker);
         col.AddChild(Spacer(24));
 
@@ -728,11 +715,11 @@ public partial class StageController : Node3D
 
         col.AddChild(Spacer(26));
         var settings = new Button { Text = "SETTINGS", CustomMinimumSize = new Vector2(0, 38) };
-        StylePillButton(settings, 12, 12);
+        UiTheme.StylePillButton(settings, 12, 12);
         settings.Pressed += () => _settingsScreen?.Open();
         col.AddChild(settings);
         col.AddChild(Spacer(12));
-        Label foot = BodyLabel("CHANGE OF VENUE  ·  LOCAL SHOWCASE BUILD", 11, _dusk);
+        Label foot = UiTheme.BodyLabel("CHANGE OF VENUE  ·  LOCAL SHOWCASE BUILD", 11, UiTheme.TextMuted);
         col.AddChild(foot);
     }
 
@@ -748,8 +735,8 @@ public partial class StageController : Node3D
         {
             Offsets = new[] { 0f, 1f },
             Colors = top
-                ? new[] { new Color(0.03f, 0.04f, 0.04f, 0.82f), new Color(0.03f, 0.04f, 0.04f, 0f) }
-                : new[] { new Color(0.03f, 0.04f, 0.04f, 0f), new Color(0.03f, 0.04f, 0.04f, 0.93f) },
+                ? new[] { new Color(UiTheme.Ink.R, UiTheme.Ink.G, UiTheme.Ink.B, 0.82f), new Color(UiTheme.Ink.R, UiTheme.Ink.G, UiTheme.Ink.B, 0f) }
+                : new[] { new Color(UiTheme.Ink.R, UiTheme.Ink.G, UiTheme.Ink.B, 0f), new Color(UiTheme.Ink.R, UiTheme.Ink.G, UiTheme.Ink.B, 0.93f) },
         };
         var tex = new GradientTexture2D
         {
@@ -767,37 +754,6 @@ public partial class StageController : Node3D
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-    }
-
-    private PanelContainer MakeBadge(out Label label, Color dotColor)
-    {
-        var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        var sb = new StyleBoxFlat
-        {
-            BgColor = new Color(0.03f, 0.045f, 0.045f, 0.78f),
-            BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.2f),
-            ContentMarginLeft = 12,
-            ContentMarginRight = 14,
-            ContentMarginTop = 6,
-            ContentMarginBottom = 6,
-        };
-        sb.SetBorderWidthAll(1);
-        sb.CornerRadiusTopLeft = 16; sb.CornerRadiusTopRight = 16;
-        sb.CornerRadiusBottomLeft = 16; sb.CornerRadiusBottomRight = 16;
-        panel.AddThemeStyleboxOverride("panel", sb);
-        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        row.AddThemeConstantOverride("separation", 8);
-        panel.AddChild(row);
-        row.AddChild(new ColorRect
-        {
-            Color = dotColor,
-            CustomMinimumSize = new Vector2(7, 7),
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        });
-        label = BodyLabel("LIVE PREVIEW", 11, _bone);
-        row.AddChild(label);
-        return panel;
     }
 
     private VBoxContainer PillGrid(string[] labels, int selected, Action<int> onPick, int columns, out Button[] buttons, int fontSize = 12, int padding = 6, int separation = 6)
@@ -826,7 +782,7 @@ public partial class StageController : Node3D
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 FocusMode = Control.FocusModeEnum.All,
             };
-            StylePillButton(b, fontSize, padding);
+            UiTheme.StylePillButton(b, fontSize, padding);
             b.Pressed += () => onPick(idx);
             row!.AddChild(b);
             buttons[i] = b;
@@ -841,27 +797,18 @@ public partial class StageController : Node3D
         _root.AddChild(_setupPanel);
 
         // left booking rail (kept 440px so venue preview gets the remaining pane)
-        var sidebar = new ColorRect
-        {
-            Color = new Color(_black.R, _black.G, _black.B, 0.97f),
-            MouseFilter = Control.MouseFilterEnum.Stop,
-        };
-        Place(sidebar, 0f, 0f, 0f, 1f, 0f, 0f, 440f, 0f);
-        _setupPanel.AddChild(sidebar);
-        var edge = new ColorRect { Color = _hairline, MouseFilter = Control.MouseFilterEnum.Ignore };
-        Place(edge, 0f, 0f, 0f, 1f, 440f, 0f, 441f, 0f);
-        _setupPanel.AddChild(edge);
+        _setupPanel.AddChild(UiTheme.Sidebar(440, blockMouse: true));
 
         var vbox = new VBoxContainer();
-        vbox.Theme = new Theme { DefaultFont = _sans, DefaultFontSize = 13 };
+        vbox.Theme = UiTheme.CreateTheme();
         Place(vbox, 0f, 0f, 0f, 1f, 20f, 26f, 420f, -20f);
         vbox.AddThemeConstantOverride("separation", 5);
         _setupPanel.AddChild(vbox);
 
-        Label kicker = Kicker("CHANGE OF VENUE  //  SETUP");
-        kicker.AddThemeColorOverride("font_color", _teal);
+        Label kicker = UiTheme.Kicker("CHANGE OF VENUE  //  SETUP");
+        kicker.AddThemeColorOverride("font_color", UiTheme.AccentAlt);
         vbox.AddChild(kicker);
-        vbox.AddChild(TypeLabel("PERFORMER SETUP", 24, _bone));
+        vbox.AddChild(UiTheme.DisplayLabel("PERFORMER SETUP", 24, UiTheme.Text));
         vbox.AddChild(Spacer(2));
 
         var scroll = new ScrollContainer
@@ -872,20 +819,14 @@ public partial class StageController : Node3D
         };
         vbox.AddChild(scroll);
         VScrollBar bar = scroll.GetVScrollBar();
-        bar.CustomMinimumSize = new Vector2(8, 0);
-        var track = new StyleBoxFlat { BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.04f) };
-        var grabber = new StyleBoxFlat { BgColor = _hairline, CornerRadiusTopLeft = 4, CornerRadiusTopRight = 4, CornerRadiusBottomLeft = 4, CornerRadiusBottomRight = 4 };
-        bar.AddThemeStyleboxOverride("scroll", track);
-        bar.AddThemeStyleboxOverride("grabber", grabber);
-        bar.AddThemeStyleboxOverride("grabber_highlight", grabber);
-        bar.AddThemeStyleboxOverride("grabber_pressed", grabber);
+        UiTheme.StyleScrollbar(bar);
 
         var body = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         body.AddThemeConstantOverride("separation", 5);
         scroll.AddChild(body);
 
-        Label sec1 = RowLabel("1  ·  VENUE");
-        sec1.AddThemeColorOverride("font_color", _teal);
+        Label sec1 = UiTheme.RowLabel("1  ·  VENUE");
+        sec1.AddThemeColorOverride("font_color", UiTheme.AccentAlt);
         body.AddChild(sec1);
         _venueBtns = PillButtons(VenueTypes, _venue, SelectVenue, out HBoxContainer venueRow, 11, 4, 5);
         body.AddChild(rowBox(venueRow));
@@ -897,7 +838,7 @@ public partial class StageController : Node3D
             PlaceholderText = VenueDefaultNames[_venue],
             CustomMinimumSize = new Vector2(0, 40),
         };
-        StyleField(_venueEdit);
+        UiTheme.StyleField(_venueEdit);
         _venueEdit.AddThemeFontSizeOverride("font_size", 15);
         _venueEdit.TextChanged += text =>
         {
@@ -912,23 +853,21 @@ public partial class StageController : Node3D
         _venueEdit.TextSubmitted += _ => OnVenueNameCommitted();
         _venueEdit.FocusExited += OnVenueNameCommitted;
         body.AddChild(Labeled("VENUE NAME", _venueEdit));
-        Divider(body);
+        UiTheme.Divider(body);
 
-        Label sec2 = RowLabel("2  ·  LINEUP");
-        sec2.AddThemeColorOverride("font_color", _teal);
+        Label sec2 = UiTheme.RowLabel("2  ·  LINEUP");
+        sec2.AddThemeColorOverride("font_color", UiTheme.AccentAlt);
         body.AddChild(sec2);
         _countBtns = PillButtons(new[] { "1", "2", "3", "4", "5", "6" }, _count - 1, i => SetPerformerCount(i + 1), out HBoxContainer countRow, 12, 4, 5);
         body.AddChild(InlineRow("PLAYERS", rowBox(countRow)));
-        _instrumentLabel = RowLabel("INSTRUMENT · P1");
-        _instrumentLabel.AddThemeColorOverride("font_color", _dusk);
+        _instrumentLabel = UiTheme.RowLabel("INSTRUMENT · P1");
         body.AddChild(_instrumentLabel);
         body.AddChild(PillGrid(InstrumentNames, 0, SelectPerformerInstrument, 4, out _instrumentBtns, 11, 6, 6));
         _instrumentBtns[6].TooltipText = "Turntablist";
         _bodyStyleSection = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _bodyStyleSection.AddThemeConstantOverride("separation", 5);
         body.AddChild(_bodyStyleSection);
-        _bodyStyleLabel = RowLabel("BODY STYLE · P1");
-        _bodyStyleLabel.AddThemeColorOverride("font_color", _dusk);
+        _bodyStyleLabel = UiTheme.RowLabel("BODY STYLE · P1");
         _bodyStyleSection.AddChild(_bodyStyleLabel);
         _guitarStyleHost = PillGrid(InstrumentCatalog.GuitarNames, 0, SelectPerformerInstrumentStyle, 4, out _guitarStyleBtns, 10, 5, 5);
         _bodyStyleSection.AddChild(_guitarStyleHost);
@@ -937,12 +876,11 @@ public partial class StageController : Node3D
         _playStyleSection = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _playStyleSection.AddThemeConstantOverride("separation", 5);
         body.AddChild(_playStyleSection);
-        _playStyleLabel = RowLabel("PLAYING STYLE · P1");
-        _playStyleLabel.AddThemeColorOverride("font_color", _dusk);
+        _playStyleLabel = UiTheme.RowLabel("PLAYING STYLE · P1");
         _playStyleSection.AddChild(_playStyleLabel);
         _playStyleHost = PillGrid(new[] { "RHYTHM", "LEAD" }, 0, SelectPerformerElectricLead, 2, out _playStyleBtns, 10, 5, 5);
         _playStyleSection.AddChild(_playStyleHost);
-        Label hint = BodyLabel("Select a player below, then Edit Look to change their face, outfit, hair and accessories.", 11, _dusk);
+        Label hint = UiTheme.BodyLabel("Select a player below, then Edit Look to change their face, outfit, hair and accessories.", 11, UiTheme.TextMuted);
         hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         body.AddChild(Spacer(4));
         body.AddChild(hint);
@@ -954,7 +892,7 @@ public partial class StageController : Node3D
             CustomMinimumSize = new Vector2(0, 50),
             FocusMode = Control.FocusModeEnum.All,
         };
-        StylePrimaryButton(start);
+        UiTheme.StylePrimaryButton(start);
         start.AddThemeFontSizeOverride("font_size", 14);
         start.Pressed += StartShow;
         vbox.AddChild(start);
@@ -964,7 +902,7 @@ public partial class StageController : Node3D
             CustomMinimumSize = new Vector2(0, 34),
             FocusMode = Control.FocusModeEnum.All,
         };
-        StyleGhostButton(back);
+        UiTheme.StyleGhostButton(back);
         back.Pressed += ShowModes;
         vbox.AddChild(back);
 
@@ -976,7 +914,7 @@ public partial class StageController : Node3D
         Place(bottomScrim, 0f, 1f, 1f, 1f, 441f, -472f, 0f, -250f);
         _setupPanel.AddChild(bottomScrim);
 
-        PanelContainer badge = MakeBadge(out _previewBadgeLabel, new Color(_teal));
+        PanelContainer badge = UiTheme.MakeBadge(out _previewBadgeLabel, new Color(UiTheme.AccentAlt));
         Place(badge, 1f, 0f, 1f, 0f, -218f, 24f, -24f, 58f);
         _setupPanel.AddChild(badge);
 
@@ -984,22 +922,16 @@ public partial class StageController : Node3D
         Place(overlay, 0f, 1f, 1f, 1f, 474f, -366f, -24f, -278f);
         overlay.AddThemeConstantOverride("separation", 2);
         _setupPanel.AddChild(overlay);
-        _bandOverlaySub = BodyLabel("", 11, _teal);
+        _bandOverlaySub = UiTheme.BodyLabel("", 11, UiTheme.AccentAlt);
         overlay.AddChild(_bandOverlaySub);
-        _bandOverlayTitle = TypeLabel("", 36, _bone);
+        _bandOverlayTitle = UiTheme.DisplayLabel("", 36, UiTheme.Text);
         _bandOverlayTitle.ClipText = true;
         _bandOverlayTitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         overlay.AddChild(_bandOverlayTitle);
 
         // lineup tray
         var tray = new Panel { MouseFilter = Control.MouseFilterEnum.Stop };
-        var trayStyle = new StyleBoxFlat
-        {
-            BgColor = new Color("#17332B"),
-            BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.1f),
-            BorderWidthTop = 1,
-        };
-        tray.AddThemeStyleboxOverride("panel", trayStyle);
+        UiTheme.StyleTrayPanel(tray);
         Place(tray, 0f, 1f, 1f, 1f, 441f, -250f, 0f, 0f);
         _setupPanel.AddChild(tray);
 
@@ -1013,13 +945,13 @@ public partial class StageController : Node3D
         var trayHeader = new HBoxContainer();
         trayHeader.AddThemeConstantOverride("separation", 10);
         trayCol.AddChild(trayHeader);
-        Label lineKick = Kicker("YOUR LINEUP");
-        lineKick.AddThemeColorOverride("font_color", _teal);
+        Label lineKick = UiTheme.Kicker("YOUR LINEUP");
+        lineKick.AddThemeColorOverride("font_color", UiTheme.AccentAlt);
         lineKick.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         trayHeader.AddChild(lineKick);
         trayHeader.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
         _editLookBtn = new Button { Text = "EDIT LOOK — P1", CustomMinimumSize = new Vector2(0, 36) };
-        StyleOutlineAmberButton(_editLookBtn);
+        UiTheme.StyleOutlineButton(_editLookBtn);
         _editLookBtn.Pressed += OpenLookEditor;
         trayHeader.AddChild(_editLookBtn);
 
@@ -1036,18 +968,18 @@ public partial class StageController : Node3D
             Place(inner, 0f, 0f, 1f, 1f, 12f, 12f, -12f, -10f);
             inner.AddThemeConstantOverride("separation", 4);
             card.AddChild(inner);
-            _cardSlot[i] = BodyLabel("P1", 10, _dusk);
+            _cardSlot[i] = UiTheme.BodyLabel("P1", 10, UiTheme.TextMuted);
             inner.AddChild(_cardSlot[i]);
             inner.AddChild(new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
-            _cardName[i] = BodyLabel("", 13, _bone);
+            _cardName[i] = UiTheme.BodyLabel("", 13, UiTheme.Text);
             _cardName[i].ClipText = true;
             _cardName[i].TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             inner.AddChild(_cardName[i]);
-            _cardInst[i] = BodyLabel("", 10, _dusk);
+            _cardInst[i] = UiTheme.BodyLabel("", 10, UiTheme.TextMuted);
             _cardInst[i].ClipText = true;
             _cardInst[i].TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             inner.AddChild(_cardInst[i]);
-            var barRect = new ColorRect { Color = _amber, MouseFilter = Control.MouseFilterEnum.Ignore };
+            var barRect = new ColorRect { Color = UiTheme.Accent, MouseFilter = Control.MouseFilterEnum.Ignore };
             Place(barRect, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 3f);
             card.AddChild(barRect);
             _cardBar[i] = barRect;
@@ -1057,13 +989,7 @@ public partial class StageController : Node3D
                 FocusMode = Control.FocusModeEnum.All,
                 MouseDefaultCursorShape = Control.CursorShape.PointingHand,
             };
-            var empty = new StyleBoxEmpty();
-            hit.AddThemeStyleboxOverride("normal", empty);
-            hit.AddThemeStyleboxOverride("hover", empty);
-            hit.AddThemeStyleboxOverride("pressed", empty);
-            var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
-            focus.SetBorderWidthAll(2);
-            hit.AddThemeStyleboxOverride("focus", focus);
+            UiTheme.StyleHitTarget(hit);
             Place(hit, 0f, 0f, 1f, 1f, 0f, 0f, 0f, 0f);
             hit.Pressed += () => SelectPerformer(idx);
             card.AddChild(hit);
@@ -1079,16 +1005,16 @@ public partial class StageController : Node3D
         Place(row, 1f, 0f, 1f, 0f, -640f, 22f, -24f, 62f);
         row.AddThemeConstantOverride("separation", 10);
         _editorHud.AddChild(row);
-        PanelContainer badge = MakeBadge(out _editorBadge, new Color(_amber));
+        PanelContainer badge = UiTheme.MakeBadge(out _editorBadge, new Color(UiTheme.Accent));
         badge.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         row.AddChild(badge);
         row.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
         var cancel = new Button { Text = "CANCEL", CustomMinimumSize = new Vector2(108, 40) };
-        StylePillButton(cancel, 12, 12);
+        UiTheme.StylePillButton(cancel, 12, 12);
         cancel.Pressed += CancelLookEdit;
         row.AddChild(cancel);
         var done = new Button { Text = "DONE — USE THIS LOOK", CustomMinimumSize = new Vector2(210, 40) };
-        StylePrimaryButton(done);
+        UiTheme.StylePrimaryButton(done);
         done.AddThemeFontSizeOverride("font_size", 13);
         done.Pressed += ApplyLookEdit;
         row.AddChild(done);
@@ -1103,44 +1029,32 @@ public partial class StageController : Node3D
 
         var panel = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop };
         Place(panel, 0f, 1f, 0f, 1f, 28f, -190f, 440f, -24f);
-        var sb = new StyleBoxFlat
-        {
-            BgColor = new Color(_black.R, _black.G, _black.B, 0.94f),
-            BorderColor = _hairline,
-            ContentMarginLeft = 14,
-            ContentMarginRight = 14,
-            ContentMarginTop = 10,
-            ContentMarginBottom = 10,
-        };
-        sb.SetBorderWidthAll(1);
-        sb.CornerRadiusTopLeft = 3; sb.CornerRadiusTopRight = 3;
-        sb.CornerRadiusBottomLeft = 3; sb.CornerRadiusBottomRight = 3;
-        panel.AddThemeStyleboxOverride("panel", sb);
+        UiTheme.StyleFloatingPanel(panel, null, 0.94f, 14, 10);
         _viewerPanel.AddChild(panel);
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 6);
         panel.AddChild(col);
-        col.AddChild(Kicker("VIEWER  //  JOIN A SHOW"));
+        col.AddChild(UiTheme.Kicker("VIEWER  //  JOIN A SHOW"));
 
         var joinRow = new HBoxContainer();
         joinRow.AddThemeConstantOverride("separation", 8);
         col.AddChild(joinRow);
         _viewerJoinEdit = new LineEdit { PlaceholderText = "PASTE SHOW CODE", CustomMinimumSize = new Vector2(0, 34), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        StyleField(_viewerJoinEdit);
+        UiTheme.StyleField(_viewerJoinEdit);
         _viewerJoinEdit.AddThemeFontSizeOverride("font_size", 12);
         _viewerJoinEdit.TextSubmitted += _ => OnViewerJoinPressed();
         joinRow.AddChild(_viewerJoinEdit);
         var join = new Button { Text = "JOIN", CustomMinimumSize = new Vector2(90, 34) };
-        StylePillButton(join, 12, 12);
+        UiTheme.StylePillButton(join, 12, 12);
         join.Pressed += OnViewerJoinPressed;
         joinRow.AddChild(join);
 
         var find = new Button { Text = "FIND SHOWS ON LOCAL NETWORK", CustomMinimumSize = new Vector2(0, 32) };
-        StylePillButton(find, 11, 10);
+        UiTheme.StylePillButton(find, 11, 10);
         find.Pressed += () =>
         {
             CovNet.Discover(true);
-            _viewerStatus!.Text = "Searching the local network...";
+            UiTheme.SetStatus(_viewerStatus!, "Searching the local network...", UiStatusTone.Info);
         };
         col.AddChild(find);
 
@@ -1148,7 +1062,7 @@ public partial class StageController : Node3D
         _viewerShowsList.AddThemeConstantOverride("separation", 4);
         col.AddChild(_viewerShowsList);
 
-        _viewerStatus = BodyLabel("", 11, _teal);
+        _viewerStatus = UiTheme.StatusLabel();
         col.AddChild(_viewerStatus);
     }
 
@@ -1161,10 +1075,10 @@ public partial class StageController : Node3D
 
     private void JoinAsViewer(string ticket, string connectingText)
     {
-        if (_viewerStatus != null) _viewerStatus.Text = connectingText;
+        if (_viewerStatus != null) UiTheme.SetStatus(_viewerStatus, connectingText, UiStatusTone.Info);
         if (!_net.Join(ticket, string.IsNullOrWhiteSpace(_host.SavedName) ? "Viewer" : _host.SavedName))
         {
-            if (_viewerStatus != null) _viewerStatus.Text = $"Join failed — {_net.LastJoinError}.";
+            if (_viewerStatus != null) UiTheme.SetStatus(_viewerStatus, $"Join failed — {_net.LastJoinError}.", UiStatusTone.Error);
             return;
         }
         _lastJoinedTicket = ticket;
@@ -1188,10 +1102,10 @@ public partial class StageController : Node3D
         info.OffsetBottom = 130;
         info.AddThemeConstantOverride("separation", 2);
         _stageHud.AddChild(info);
-        info.AddChild(Kicker("CHANGE OF VENUE  //  LIVE ON STAGE"));
-        _venueTitle = TypeLabel("", 26, _bone);
+        info.AddChild(UiTheme.Kicker("CHANGE OF VENUE  //  LIVE ON STAGE"));
+        _venueTitle = UiTheme.DisplayLabel("", 26, UiTheme.Text);
         info.AddChild(_venueTitle);
-        _stageSub = BodyLabel("", 12, _dusk);
+        _stageSub = UiTheme.BodyLabel("", 12, UiTheme.TextMuted);
         info.AddChild(_stageSub);
 
         var buttons = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Stop };
@@ -1203,23 +1117,23 @@ public partial class StageController : Node3D
         buttons.AddThemeConstantOverride("separation", 8);
         _stageHud.AddChild(buttons);
         var edit = new Button { Text = "EDIT LINEUP" };
-        StylePillButton(edit, 12, 12);
+        UiTheme.StylePillButton(edit, 12, 12);
         edit.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         edit.Pressed += ShowSetup;
         buttons.AddChild(edit);
         var mode = new Button { Text = "MODE" };
-        StylePillButton(mode, 12, 12);
+        UiTheme.StylePillButton(mode, 12, 12);
         mode.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         mode.Pressed += ShowModes;
         buttons.AddChild(mode);
 
         _toneBtn = new Button { Text = "TEST TONE", CustomMinimumSize = new Vector2(0, 34) };
-        StylePillButton(_toneBtn, 12, 12);
+        UiTheme.StylePillButton(_toneBtn, 12, 12);
         _toneBtn.Pressed += PlayTestTone;
         buttons.AddChild(_toneBtn);
 
         _crowdBtn = new Button { Text = "CROWD", CustomMinimumSize = new Vector2(0, 34) };
-        StylePillButton(_crowdBtn, 12, 12);
+        UiTheme.StylePillButton(_crowdBtn, 12, 12);
         _crowdBtn.Pressed += () =>
         {
             if (_crowdPanel == null) return;
@@ -1229,7 +1143,7 @@ public partial class StageController : Node3D
         buttons.AddChild(_crowdBtn);
 
         var settingsBtn = new Button { Text = "SETTINGS", CustomMinimumSize = new Vector2(0, 34) };
-        StylePillButton(settingsBtn, 12, 12);
+        UiTheme.StylePillButton(settingsBtn, 12, 12);
         settingsBtn.Pressed += () =>
         {
             if (_screen == Screen.Stage && _isViewer)
@@ -1242,7 +1156,7 @@ public partial class StageController : Node3D
         buttons.AddChild(settingsBtn);
         BuildCrowdPanel();
 
-        _beatLabel = BodyLabel("", 13, _amber);
+        _beatLabel = UiTheme.BodyLabel("", 13, UiTheme.Accent);
         _beatLabel.SetAnchorsPreset(Control.LayoutPreset.CenterBottom);
         _beatLabel.OffsetLeft = -240;
         _beatLabel.OffsetRight = 240;
@@ -1265,18 +1179,18 @@ public partial class StageController : Node3D
         netRow.AddThemeConstantOverride("separation", 8);
         net.AddChild(netRow);
         _broadcastBtn = new Button { Text = "BROADCAST", CustomMinimumSize = new Vector2(0, 34) };
-        StylePillButton(_broadcastBtn, 12, 12);
+        UiTheme.StylePillButton(_broadcastBtn, 12, 12);
         _broadcastBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         _broadcastBtn.Pressed += OnBroadcastPressed;
         netRow.AddChild(_broadcastBtn);
         _findShowsBtn = new Button { Text = "FIND SHOWS", CustomMinimumSize = new Vector2(0, 34) };
-        StylePillButton(_findShowsBtn, 12, 12);
+        UiTheme.StylePillButton(_findShowsBtn, 12, 12);
         _findShowsBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         _findShowsBtn.Pressed += () =>
         {
             CovNet.Discover(true);
             _findShowsBtn.Disabled = true;
-            _netStatus.Text = "Searching the local network...";
+            UiTheme.SetStatus(_netStatus, "Searching the local network...", UiStatusTone.Info);
         };
         netRow.AddChild(_findShowsBtn);
 
@@ -1284,11 +1198,11 @@ public partial class StageController : Node3D
         joinRow.AddThemeConstantOverride("separation", 8);
         net.AddChild(joinRow);
         _joinEdit = new LineEdit { PlaceholderText = "PASTE SHOW CODE", CustomMinimumSize = new Vector2(0, 34), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        StyleField(_joinEdit);
+        UiTheme.StyleField(_joinEdit);
         _joinEdit.AddThemeFontSizeOverride("font_size", 12);
         joinRow.AddChild(_joinEdit);
         var join = new Button { Text = "JOIN", CustomMinimumSize = new Vector2(90, 34) };
-        StylePillButton(join, 12, 12);
+        UiTheme.StylePillButton(join, 12, 12);
         join.Pressed += OnJoinPressed;
         joinRow.AddChild(join);
 
@@ -1296,21 +1210,21 @@ public partial class StageController : Node3D
         _showsList.AddThemeConstantOverride("separation", 4);
         net.AddChild(_showsList);
 
-        _netStatus = BodyLabel("", 11, _teal);
+        _netStatus = UiTheme.StatusLabel();
         net.AddChild(_netStatus);
 
-        _ticketLabel = BodyLabel("", 10, _amber);
+        _ticketLabel = UiTheme.BodyLabel("", 10, UiTheme.Accent);
         _ticketLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _ticketLabel.Visible = false;
         net.AddChild(_ticketLabel);
 
-        _chatLog = BodyLabel("", 11, _dusk);
+        _chatLog = UiTheme.BodyLabel("", 11, UiTheme.TextMuted);
         _chatLog.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         _chatLog.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         net.AddChild(_chatLog);
 
         _chatEdit = new LineEdit { PlaceholderText = "CHAT — T FOR VOICE", CustomMinimumSize = new Vector2(0, 34) };
-        StyleField(_chatEdit);
+        UiTheme.StyleField(_chatEdit);
         _chatEdit.AddThemeFontSizeOverride("font_size", 12);
         _chatEdit.TextSubmitted += text =>
         {
@@ -1327,7 +1241,7 @@ public partial class StageController : Node3D
         _chatEdit.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         chatRow.AddChild(_chatEdit);
         _nearbyChatBtn = new Button { Text = "GLOBAL", CustomMinimumSize = new Vector2(78, 34) };
-        StylePillButton(_nearbyChatBtn, 11, 10);
+        UiTheme.StylePillButton(_nearbyChatBtn, 11, 10);
         _nearbyChatBtn.Pressed += () =>
         {
             _nearbyChat = !_nearbyChat;
@@ -1346,38 +1260,25 @@ public partial class StageController : Node3D
         panel.OffsetRight = -24;
         panel.OffsetTop = 76;
         panel.OffsetBottom = -80;
-        var sb = new StyleBoxFlat
-        {
-            BgColor = new Color(_panelColor(_ink), 0.92f),
-            BorderColor = _hairline,
-            ContentMarginLeft = 12,
-            ContentMarginRight = 12,
-            ContentMarginTop = 10,
-            ContentMarginBottom = 10,
-        };
-        sb.SetBorderWidthAll(1);
-        sb.CornerRadiusTopLeft = 3; sb.CornerRadiusTopRight = 3;
-        sb.CornerRadiusBottomLeft = 3; sb.CornerRadiusBottomRight = 3;
-        panel.AddThemeStyleboxOverride("panel", sb);
+        UiTheme.StyleFloatingPanel(panel, UiTheme.Ink.Darkened(0.3f), 0.92f, 12, 10);
         _stageHud.AddChild(panel);
         _crowdPanel = panel;
         var col = new VBoxContainer();
         col.AddThemeConstantOverride("separation", 8);
         panel.AddChild(col);
-        col.AddChild(Kicker("CROWD MONITOR"));
-        _crowdCount = BodyLabel("0 IN THE CROWD", 12, _bone);
+        col.AddChild(UiTheme.Kicker("CROWD MONITOR"));
+        _crowdCount = UiTheme.BodyLabel("0 IN THE CROWD", 12, UiTheme.Text);
         col.AddChild(_crowdCount);
         _crowdMap = new Control { CustomMinimumSize = new Vector2(0, 190), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _crowdMap.Draw += DrawCrowdMap;
         col.AddChild(_crowdMap);
         var scroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         col.AddChild(scroll);
+        UiTheme.StyleScrollbar(scroll.GetVScrollBar());
         _crowdList = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _crowdList.AddThemeConstantOverride("separation", 4);
         scroll.AddChild(_crowdList);
     }
-
-    private static Color _panelColor(Color c) => new(c.R * 0.7f, c.G * 0.7f, c.B * 0.7f);
 
     private void OnBroadcastPressed()
     {
@@ -1396,14 +1297,14 @@ public partial class StageController : Node3D
         {
             _ticket = ticket;
             _broadcastBtn.Text = "STOP";
-            _netStatus.Text = "Broadcasting. Hold T for voice. Show code copied to clipboard.";
+            UiTheme.SetStatus(_netStatus, "Broadcasting. Hold T for voice. Show code copied to clipboard.", UiStatusTone.Success);
             _ticketLabel.Text = $"CODE: {_ticket}";
             _ticketLabel.Visible = true;
             DisplayServer.ClipboardSet(_ticket);
         }
         else
         {
-            _netStatus.Text = "Could not start broadcast.";
+            UiTheme.SetStatus(_netStatus, "Could not start broadcast.", UiStatusTone.Error);
         }
     }
 
@@ -1413,13 +1314,13 @@ public partial class StageController : Node3D
         if (ticket.Length == 0) return;
         if (_net.Join(ticket, string.IsNullOrWhiteSpace(_host.SavedName) ? "Viewer" : _host.SavedName))
         {
-            _netStatus.Text = "Connected. Hold T for voice.";
+            UiTheme.SetStatus(_netStatus, "Connected. Hold T for voice.", UiStatusTone.Success);
             _joinEdit.Text = "";
             _lastJoinedTicket = ticket;
         }
         else
         {
-            _netStatus.Text = $"Join failed — {_net.LastJoinError}.";
+            UiTheme.SetStatus(_netStatus, $"Join failed — {_net.LastJoinError}.", UiStatusTone.Error);
         }
     }
 
@@ -1449,18 +1350,18 @@ public partial class StageController : Node3D
                         _showButtons[peer] = old;
                     }
                     var show = new Button { Text = $"JOIN  ·  {name}", CustomMinimumSize = new Vector2(0, 34) };
-                    StylePillButton(show, 12, 12);
+                    UiTheme.StylePillButton(show, 12, 12);
                     show.Pressed += () =>
                     {
                         if (_net.Join(ticket, string.IsNullOrWhiteSpace(_host.SavedName) ? "Viewer" : _host.SavedName))
                         {
-                            _netStatus.Text = $"Connected to {name}. Hold T for voice.";
+                            UiTheme.SetStatus(_netStatus, $"Connected to {name}. Hold T for voice.", UiStatusTone.Success);
                             _showsList.Visible = false;
                             _lastJoinedTicket = ticket;
                         }
                         else
                         {
-                            _netStatus.Text = $"Join failed — {_net.LastJoinError}.";
+                            UiTheme.SetStatus(_netStatus, $"Join failed — {_net.LastJoinError}.", UiStatusTone.Error);
                         }
                     };
                     _showsList.AddChild(show);
@@ -1469,7 +1370,7 @@ public partial class StageController : Node3D
                     {
                         _viewerShowsList.Visible = true;
                         var viewerShow = new Button { Text = $"JOIN  ·  {name}", CustomMinimumSize = new Vector2(0, 34) };
-                        StylePillButton(viewerShow, 12, 12);
+                        UiTheme.StylePillButton(viewerShow, 12, 12);
                         viewerShow.Pressed += () => JoinAsViewer(ticket, $"Connecting to {name}...");
                         _viewerShowsList.AddChild(viewerShow);
                         old.Add(viewerShow);
@@ -1491,7 +1392,7 @@ public partial class StageController : Node3D
                     if (_isViewer && lostPeer.Length > 0 && _joinedHostId.StartsWith(lostPeer))
                     {
                         DisconnectShow();
-                        if (_viewerStatus != null) _viewerStatus.Text = "Host stopped broadcasting.";
+                        if (_viewerStatus != null) UiTheme.SetStatus(_viewerStatus, "Host stopped broadcasting.", UiStatusTone.Warning);
                     }
                     break;
                 }
@@ -1589,9 +1490,10 @@ public partial class StageController : Node3D
     {
         if (_net.IsHost)
         {
-            _netStatus.Text = _netPeers > 0
-                ? $"LIVE  ·  {_netPeers} LISTENER{(_netPeers == 1 ? "" : "S")}  ·  HOLD T FOR VOICE"
-                : "Broadcasting. Share your show code (in clipboard).";
+            if (_netPeers > 0)
+                UiTheme.SetStatus(_netStatus, $"LIVE  ·  {_netPeers} LISTENER{(_netPeers == 1 ? "" : "S")}  ·  HOLD T FOR VOICE", UiStatusTone.Success);
+            else
+                UiTheme.SetStatus(_netStatus, "Broadcasting. Share your show code (in clipboard).", UiStatusTone.Info);
         }
     }
 
@@ -1656,19 +1558,11 @@ public partial class StageController : Node3D
             if (!active) continue;
             var selected = i == _selectedPerformer;
             _cardSlot[i].Text = i == 0 ? "P1 · YOU" : _lookEdited[i] ? $"P{i + 1} · CUSTOM" : $"P{i + 1} · DEFAULT";
-            _cardSlot[i].AddThemeColorOverride("font_color", selected ? _amber : _dusk);
+            _cardSlot[i].AddThemeColorOverride("font_color", selected ? UiTheme.Text : UiTheme.TextMuted);
             _cardName[i].Text = string.IsNullOrWhiteSpace(_names[i]) ? (i == 0 ? "Player 1" : $"Performer {i + 1}") : _names[i];
             _cardInst[i].Text = InstrumentNames[Mathf.Clamp(_instruments[i], 0, InstrumentNames.Length - 1)];
-            _cardInst[i].AddThemeColorOverride("font_color", selected ? new Color(_bone.R, _bone.G, _bone.B, 0.78f) : _dusk);
-            var sb = new StyleBoxFlat
-            {
-                BgColor = selected ? new Color(_bone.R, _bone.G, _bone.B, 0.07f) : new Color(_bone.R, _bone.G, _bone.B, 0.03f),
-                BorderColor = selected ? _amber : new Color(_bone.R, _bone.G, _bone.B, 0.12f),
-            };
-            sb.SetBorderWidthAll(selected ? 2 : 1);
-            sb.CornerRadiusTopLeft = 4; sb.CornerRadiusTopRight = 4;
-            sb.CornerRadiusBottomLeft = 4; sb.CornerRadiusBottomRight = 4;
-            _cards[i].AddThemeStyleboxOverride("panel", sb);
+            _cardInst[i].AddThemeColorOverride("font_color", selected ? new Color(UiTheme.Text.R, UiTheme.Text.G, UiTheme.Text.B, 0.78f) : UiTheme.TextMuted);
+            UiTheme.StyleCard(_cards[i], selected);
             _cardBar[i].Visible = selected;
         }
     }
@@ -1720,7 +1614,7 @@ public partial class StageController : Node3D
             (_performerCam ?? _cam).MakeCurrent();
         }
         if (_netStatus != null)
-            _netStatus.Text = _isViewer ? "WASD move  ·  mouse look  ·  ESC settings  ·  hold PTT for voice" : _netStatus.Text;
+            UiTheme.SetStatus(_netStatus, _isViewer ? "WASD move  ·  mouse look  ·  ESC settings  ·  hold PTT for voice" : _netStatus.Text, UiStatusTone.Info);
     }
 
     private void BuildStageScene(bool live)
@@ -2132,8 +2026,8 @@ public partial class StageController : Node3D
         }
         foreach (var sx in new[] { -1f, 1f })
             AddBox(new Vector3(0.045f, 0.045f, 0.22f), new Vector3(signX + sx * signW * 0.34f, signY + 0.34f, wallZ - 0.03f), rimMat());
-        FontFile font = _venue == 3 ? _sans : _type;
-        Color textColor = _venue == 2 ? new Color("#f0cc84") : _venue == 4 ? new Color("#ffe3b0") : _bone;
+        FontFile font = _venue == 3 ? UiTheme.Sans : UiTheme.Display;
+        Color textColor = _venue == 2 ? new Color("#f0cc84") : _venue == 4 ? new Color("#ffe3b0") : UiTheme.Text;
         var fontSize = _venue == 3 ? 58 : 64;
         _stageRoot!.AddChild(new Label3D
         {
@@ -2175,7 +2069,7 @@ public partial class StageController : Node3D
         _stageRoot!.AddChild(new Label3D
         {
             Text = _venueName.ToUpperInvariant(),
-            Font = _type,
+            Font = UiTheme.Display,
             FontSize = 72,
             PixelSize = 0.0042f,
             Modulate = new Color(0.06f, 0.04f, 0.03f),
@@ -2186,7 +2080,7 @@ public partial class StageController : Node3D
         _stageRoot.AddChild(new Label3D
         {
             Text = _venueName.ToUpperInvariant(),
-            Font = _type,
+            Font = UiTheme.Display,
             FontSize = 72,
             PixelSize = 0.0042f,
             Modulate = new Color("#ffe3b0"),
@@ -2658,60 +2552,15 @@ public partial class StageController : Node3D
         return string.IsNullOrWhiteSpace(n) ? (i == 0 ? "Player 1" : $"Performer {i + 1}") : n;
     }
 
-    // ---- style helpers ----------------------------------------------------
-
-    private Label Kicker(string text)
-    {
-        var l = new Label { Text = text };
-        l.AddThemeFontOverride("font", _label);
-        l.AddThemeFontSizeOverride("font_size", 12);
-        l.AddThemeColorOverride("font_color", _amber);
-        return l;
-    }
-
-    private Label TypeLabel(string text, int size, Color color)
-    {
-        var l = new Label { Text = text };
-        l.AddThemeFontOverride("font", _type);
-        l.AddThemeFontSizeOverride("font_size", size);
-        l.AddThemeColorOverride("font_color", color);
-        return l;
-    }
-
-    private Label BodyLabel(string text, int size, Color color)
-    {
-        var l = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
-        l.AddThemeFontOverride("font", _sans);
-        l.AddThemeFontSizeOverride("font_size", size);
-        l.AddThemeColorOverride("font_color", color);
-        return l;
-    }
-
-    private Label RowLabel(string text)
-    {
-        var l = new Label { Text = text, VerticalAlignment = VerticalAlignment.Center };
-        l.AddThemeFontOverride("font", _label);
-        l.AddThemeFontSizeOverride("font_size", 12);
-        l.AddThemeColorOverride("font_color", _dusk);
-        return l;
-    }
+    // ---- layout helpers ---------------------------------------------------
 
     private static Control Spacer(int h) => new Control { CustomMinimumSize = new Vector2(0, h), MouseFilter = Control.MouseFilterEnum.Ignore };
-
-    private static Control FullRect(Control c)
-    {
-        c.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        return c;
-    }
-
-    private void Divider(VBoxContainer parent) =>
-        parent.AddChild(new ColorRect { Color = _hairline, CustomMinimumSize = new Vector2(0, 1) });
 
     private HBoxContainer InlineRow(string title, Control control)
     {
         var row = new HBoxContainer();
         row.AddThemeConstantOverride("separation", 8);
-        Label label = RowLabel(title);
+        Label label = UiTheme.RowLabel(title);
         label.CustomMinimumSize = new Vector2(92, 0);
         row.AddChild(label);
         control.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -2723,7 +2572,7 @@ public partial class StageController : Node3D
     {
         var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         col.AddThemeConstantOverride("separation", 2);
-        col.AddChild(RowLabel(title));
+        col.AddChild(UiTheme.RowLabel(title));
         control.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         col.AddChild(control);
         return col;
@@ -2746,9 +2595,8 @@ public partial class StageController : Node3D
                 ButtonPressed = idx == selected,
                 CustomMinimumSize = new Vector2(0, 32),
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                FocusMode = Control.FocusModeEnum.All,
             };
-            StylePillButton(b, fontSize, padding);
+            UiTheme.StylePillButton(b, fontSize, padding);
             b.Pressed += () => onPick(idx);
             row.AddChild(b);
             buttons[i] = b;
@@ -2762,157 +2610,17 @@ public partial class StageController : Node3D
         {
             Text = text,
             CustomMinimumSize = new Vector2(0, 68),
-            FocusMode = Control.FocusModeEnum.All,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
         };
         if (primary)
         {
-            StylePrimaryButton(b);
+            UiTheme.StylePrimaryButton(b);
             b.AddThemeFontSizeOverride("font_size", 20);
         }
         else
         {
-            StylePillButton(b, 20, 14);
+            UiTheme.StylePillButton(b, 20, 14);
         }
         return b;
-    }
-
-    private void StyleField(LineEdit edit)
-    {
-        var normal = new StyleBoxFlat
-        {
-            BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.03f),
-            ContentMarginLeft = 10,
-            ContentMarginRight = 10,
-        };
-        normal.CornerRadiusTopLeft = 2; normal.CornerRadiusTopRight = 2;
-        normal.CornerRadiusBottomLeft = 2; normal.CornerRadiusBottomRight = 2;
-        normal.SetBorderWidthAll(1);
-        normal.BorderColor = _hairline;
-        var focus = (StyleBoxFlat)normal.Duplicate();
-        focus.BorderColor = _amber;
-        edit.AddThemeStyleboxOverride("normal", normal);
-        edit.AddThemeStyleboxOverride("focus", focus);
-        edit.AddThemeFontOverride("font", _sans);
-        edit.AddThemeColorOverride("font_color", _bone);
-        edit.AddThemeColorOverride("font_placeholder_color", _dusk);
-        edit.AddThemeColorOverride("caret_color", _amber);
-        edit.AddThemeColorOverride("selection_color", new Color(_amber.R, _amber.G, _amber.B, 0.35f));
-    }
-
-    private void StylePrimaryButton(Button b)
-    {
-        var normal = new StyleBoxFlat { BgColor = _amber, ContentMarginLeft = 18, ContentMarginRight = 18 };
-        normal.CornerRadiusTopLeft = 2; normal.CornerRadiusTopRight = 2;
-        normal.CornerRadiusBottomLeft = 2; normal.CornerRadiusBottomRight = 2;
-        var hover = (StyleBoxFlat)normal.Duplicate();
-        hover.BgColor = _teal;
-        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
-        focus.CornerRadiusTopLeft = 2; focus.CornerRadiusTopRight = 2;
-        focus.CornerRadiusBottomLeft = 2; focus.CornerRadiusBottomRight = 2;
-        focus.SetBorderWidthAll(2);
-        var disabled = (StyleBoxFlat)normal.Duplicate();
-        disabled.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.08f);
-        disabled.BorderColor = _hairline;
-        disabled.SetBorderWidthAll(1);
-        b.AddThemeStyleboxOverride("normal", normal);
-        b.AddThemeStyleboxOverride("hover", hover);
-        b.AddThemeStyleboxOverride("pressed", hover);
-        b.AddThemeStyleboxOverride("focus", focus);
-        b.AddThemeStyleboxOverride("disabled", disabled);
-        b.AddThemeColorOverride("font_color", _ink);
-        b.AddThemeColorOverride("font_hover_color", _ink);
-        b.AddThemeColorOverride("font_pressed_color", _ink);
-        b.AddThemeColorOverride("font_focus_color", _ink);
-        b.AddThemeColorOverride("font_disabled_color", _dusk);
-    }
-
-    private void StylePillButton(Button b, int fontSize = 15, int padding = 12)
-    {
-        var normal = new StyleBoxFlat
-        {
-            BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.03f),
-            ContentMarginLeft = padding,
-            ContentMarginRight = padding,
-        };
-        normal.CornerRadiusTopLeft = 2; normal.CornerRadiusTopRight = 2;
-        normal.CornerRadiusBottomLeft = 2; normal.CornerRadiusBottomRight = 2;
-        normal.SetBorderWidthAll(1);
-        normal.BorderColor = _hairline;
-        var hover = (StyleBoxFlat)normal.Duplicate();
-        hover.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.07f);
-        hover.BorderColor = _amber;
-        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
-        var pressed = (StyleBoxFlat)normal.Duplicate();
-        pressed.BgColor = _amber;
-        pressed.BorderColor = _amber;
-        focus.CornerRadiusTopLeft = 2; focus.CornerRadiusTopRight = 2;
-        focus.CornerRadiusBottomLeft = 2; focus.CornerRadiusBottomRight = 2;
-        focus.SetBorderWidthAll(2);
-        var disabled = (StyleBoxFlat)normal.Duplicate();
-        disabled.BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.02f);
-        disabled.BorderColor = new Color(_bone.R, _bone.G, _bone.B, 0.08f);
-        b.AddThemeStyleboxOverride("normal", normal);
-        b.AddThemeStyleboxOverride("hover", hover);
-        b.AddThemeStyleboxOverride("pressed", pressed);
-        b.AddThemeStyleboxOverride("focus", focus);
-        b.AddThemeStyleboxOverride("disabled", disabled);
-        b.AddThemeFontOverride("font", _sans);
-        b.AddThemeFontSizeOverride("font_size", fontSize);
-        b.AddThemeColorOverride("font_color", _bone);
-        b.AddThemeColorOverride("font_hover_color", _bone);
-        b.AddThemeColorOverride("font_pressed_color", _ink);
-        b.AddThemeColorOverride("font_focus_color", _bone);
-        b.AddThemeColorOverride("font_disabled_color", _dusk);
-    }
-
-    private void StyleOutlineAmberButton(Button b)
-    {
-        var normal = new StyleBoxFlat
-        {
-            BgColor = new Color(_amber.R, _amber.G, _amber.B, 0f),
-            BorderColor = _amber,
-            ContentMarginLeft = 16,
-            ContentMarginRight = 16,
-        };
-        normal.SetBorderWidthAll(2);
-        normal.CornerRadiusTopLeft = 3; normal.CornerRadiusTopRight = 3;
-        normal.CornerRadiusBottomLeft = 3; normal.CornerRadiusBottomRight = 3;
-        var hover = (StyleBoxFlat)normal.Duplicate();
-        hover.BgColor = _amber;
-        var pressed = (StyleBoxFlat)normal.Duplicate();
-        pressed.BgColor = new Color(_amber.R, _amber.G, _amber.B, 0.8f);
-        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
-        focus.SetBorderWidthAll(2);
-        b.AddThemeStyleboxOverride("normal", normal);
-        b.AddThemeStyleboxOverride("hover", hover);
-        b.AddThemeStyleboxOverride("pressed", pressed);
-        b.AddThemeStyleboxOverride("focus", focus);
-        b.AddThemeFontOverride("font", _sans);
-        b.AddThemeFontSizeOverride("font_size", 12);
-        b.AddThemeColorOverride("font_color", _amber);
-        b.AddThemeColorOverride("font_hover_color", _ink);
-        b.AddThemeColorOverride("font_pressed_color", _ink);
-        b.AddThemeColorOverride("font_focus_color", _amber);
-    }
-
-    private void StyleGhostButton(Button b)
-    {
-        var empty = new StyleBoxEmpty();
-        var hover = new StyleBoxFlat { BgColor = new Color(_bone.R, _bone.G, _bone.B, 0.06f) };
-        hover.CornerRadiusTopLeft = 3; hover.CornerRadiusTopRight = 3;
-        hover.CornerRadiusBottomLeft = 3; hover.CornerRadiusBottomRight = 3;
-        var focus = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0), BorderColor = _teal };
-        focus.SetBorderWidthAll(2);
-        b.AddThemeStyleboxOverride("normal", empty);
-        b.AddThemeStyleboxOverride("hover", hover);
-        b.AddThemeStyleboxOverride("pressed", hover);
-        b.AddThemeStyleboxOverride("focus", focus);
-        b.AddThemeFontOverride("font", _sans);
-        b.AddThemeFontSizeOverride("font_size", 12);
-        b.AddThemeColorOverride("font_color", new Color(_bone.R, _bone.G, _bone.B, 0.62f));
-        b.AddThemeColorOverride("font_hover_color", _bone);
-        b.AddThemeColorOverride("font_pressed_color", _bone);
-        b.AddThemeColorOverride("font_focus_color", _bone);
     }
 }

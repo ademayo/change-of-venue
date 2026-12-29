@@ -52,3 +52,6 @@ no rhetorical questions, no roadmap promises in UI. Titles name the screen
 
 ## Licenses
 Alfa Slab One — SIL Open Font License 1.1 (assets/fonts/AlfaSlabOne-OFL.txt). Fira Sans — SIL Open Font License 1.1 (assets/fonts/FiraSans-OFL.txt).
+
+## Dense HUD exception
+Compact in-venue labels and counters may render at 10–13px (`UiTheme.TypeScale.Caption/Label/Body`) where the 14–16px body size would crowd the stage view. Screen titles, primary buttons and body copy keep the documented scale; this exception is limited to dense HUD metadata and row labels.
