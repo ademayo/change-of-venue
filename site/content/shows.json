@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "shows": [
+    {
+      "id": "roadhouse-reunion-sample",
+      "title": "Roadhouse Reunion",
+      "performers": ["The Lamp Black Trio", "Mara Voss"],
+      "venue": "The Dive Bar",
+      "theme": "dive-bar",
+      "startTime": "2027-06-12T19:00:00Z",
+      "durationMinutes": 90,
+      "description": "Illustrative sample show. Close-set country and blues in the smallest room, with a short interval between sets.",
+      "artwork": "assets/img/show-dive-bar.webp",
+      "status": "scheduled",
+      "joinUrl": "help.html#joining",
+      "illustrative": true
+    },
+    {
+      "id": "late-set-orpheum-sample",
+      "title": "Late Set at the Orpheum",
+      "performers": ["Ivy Calloway Quartet"],
+      "venue": "The Orpheum Theater",
+      "theme": "theater",
+      "startTime": "2027-07-03T20:30:00Z",
+      "description": "Illustrative sample show. A seated evening set in the proscenium theater, with doors opening thirty minutes before the first set.",
+      "artwork": "assets/img/show-theater.webp",
+      "status": "scheduled",
+      "joinUrl": "help.html#joining",
+      "illustrative": true
+    },
+    {
+      "id": "basement-frequency-sample",
+      "title": "Basement Frequency",
+      "performers": ["DJ Salt Rim", "Low Ceiling"],
+      "venue": "The Club",
+      "theme": "club",
+      "startTime": "2027-07-24T22:00:00Z",
+      "durationMinutes": 180,
+      "description": "Illustrative sample show. A late club bill on the main floor, with two sets and a late close.",
+      "artwork": "assets/img/show-club.webp",
+      "status": "scheduled",
+      "joinUrl": "help.html#joining",
+      "illustrative": true,
+      "promotionLabel": "Featured placement (sample)",
+      "promotionDisclosure": "Illustrative sample only. Paid placement is not sold, and promoted shows never replace chronological ordering."
+    }
+  ]
+}

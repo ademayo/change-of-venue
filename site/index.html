@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Change of Venue — Live music in shared rooms</title>
+  <meta name="description" content="Change of Venue is a desktop game for hosting and joining live music shows in shared 3D rooms. See upcoming shows, downloads, and supported platforms.">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="assets/img/app-icon.png" type="image/png">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/content-data.js" defer></script>
+  <script src="assets/main.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/img/app-icon.png" alt="" width="32" height="32">
+        <span>Change of Venue</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="nav-list">
+          <li><a href="#shows">Shows</a></li>
+          <li><a href="#downloads">Downloads</a></li>
+          <li><a href="#venues">Venues</a></li>
+          <li><a href="help.html">Help</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-inner">
+        <div class="hero-copy">
+          <p class="kicker">House Lights · Live shows in shared rooms</p>
+          <h1 id="hero-title">Change of Venue</h1>
+          <p class="lead">A desktop game for live music in shared 3D rooms. Performers broadcast from the app or the DAW plugin; viewers join with a show code, hear the stage mix, and talk with people nearby.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#downloads">Downloads</a>
+            <a class="btn btn-secondary" href="#shows">Upcoming shows</a>
+          </div>
+          <p class="hero-note">Linux and Windows desktop (x86_64). No accounts, no analytics, no payments on this site.</p>
+        </div>
+        <figure class="hero-figure">
+          <img src="assets/img/hero.webp" alt="Screen-printed marquee sign for Change of Venue above a curtained supper-club stage." width="1200" height="750">
+          <figcaption>House Lights: bottle green, warm cream, tomato and chalk-blue stage gels.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band" aria-labelledby="flow-title">
+      <div class="wrap">
+        <p class="kicker">How a show works</p>
+        <h2 id="flow-title">From lineup to room</h2>
+        <ol class="steps">
+          <li class="step">
+            <span class="step-number" aria-hidden="true">01</span>
+            <h3>Start a show</h3>
+            <p>Build a lineup in Performer mode and broadcast. The app gives you a show code to share.</p>
+          </li>
+          <li class="step">
+            <span class="step-number" aria-hidden="true">02</span>
+            <h3>Join a room</h3>
+            <p>Enter the code as a viewer, or find a nearby host on the local network.</p>
+          </li>
+          <li class="step">
+            <span class="step-number" aria-hidden="true">03</span>
+            <h3>Hear and talk</h3>
+            <p>Stage audio streams to everyone in the room; nearby voices fade with distance.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="shows" class="band" aria-labelledby="shows-title">
+      <div class="wrap">
+        <p class="kicker">Schedule</p>
+        <h2 id="shows-title">Upcoming shows</h2>
+        <p class="section-intro">Times are shown in your local timezone and in UTC. The listings below are illustrative samples, not real events. This site does not sell tickets or process payments.</p>
+        <div id="show-list" class="show-grid">
+          <p class="fallback">Show listings are rendered from the published schedule file. Enable JavaScript to view them.</p>
+        </div>
+        <noscript>
+          <p class="empty-state">Show listings need JavaScript. You can still read <a href="help.html#joining">how joining works</a> or check <a href="help.html">Help</a>.</p>
+        </noscript>
+      </div>
+    </section>
+
+    <section id="downloads" class="band" aria-labelledby="downloads-title">
+      <div class="wrap">
+        <p class="kicker">Downloads</p>
+        <h2 id="downloads-title">Latest builds</h2>
+        <p class="section-intro">Published artifacts appear here with version, platform, size, release date, notes, and SHA-256 checksum. Builds are published for Linux x86_64 and Windows x86_64 only.</p>
+        <div id="build-list" class="build-list">
+          <p class="fallback">Download listings are rendered from the published build file. Enable JavaScript to view them.</p>
+        </div>
+        <noscript>
+          <p class="empty-state">Download listings need JavaScript. See <a href="help.html#building">building from source</a> in the meantime.</p>
+        </noscript>
+
+        <section class="platforms" aria-labelledby="platforms-title">
+          <h3 id="platforms-title">Supported platforms</h3>
+          <ul class="platform-grid">
+            <li class="platform-card">
+              <span class="platform-name">Linux</span>
+              <span class="platform-arch">x86_64</span>
+            </li>
+            <li class="platform-card">
+              <span class="platform-name">Windows</span>
+              <span class="platform-arch">x86_64</span>
+            </li>
+          </ul>
+          <p class="fine-print">macOS, ARM, 32-bit, mobile, and console builds are not supported for this release.</p>
+        </section>
+      </div>
+    </section>
+
+    <section id="venues" class="band" aria-labelledby="venues-title">
+      <div class="wrap">
+        <p class="kicker">The rooms</p>
+        <h2 id="venues-title">Venue imagery</h2>
+        <p class="section-intro">Each venue has its own identity and technical layout. The images below are small derivatives of the game&rsquo;s splash screen and venue textures; no 3D models are loaded on this site.</p>
+        <div class="venue-grid">
+          <figure class="venue-card">
+            <img src="assets/img/show-dive-bar.webp" alt="Wood-plank texture artwork for the Dive Bar." width="640" height="400" loading="lazy" decoding="async">
+            <figcaption>
+              <span class="venue-name">Dive Bar</span>
+              <span class="venue-desc">Intimate room, small stage, bar and stools.</span>
+            </figcaption>
+          </figure>
+          <figure class="venue-card">
+            <img src="assets/img/show-theater.webp" alt="Velvet curtain texture artwork for the Theater." width="640" height="400" loading="lazy" decoding="async">
+            <figcaption>
+              <span class="venue-name">Theater</span>
+              <span class="venue-desc">Formal stage framing, seating, and controlled lighting.</span>
+            </figcaption>
+          </figure>
+          <figure class="venue-card">
+            <img src="assets/img/show-club.webp" alt="Metal wall texture artwork for the Club." width="640" height="400" loading="lazy" decoding="async">
+            <figcaption>
+              <span class="venue-name">Club</span>
+              <span class="venue-desc">Larger room, dance floor, and audio-reactive lighting.</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Change of Venue — a desktop game for live music in shared rooms.</p>
+      <ul class="footer-links">
+        <li><a href="help.html">Help</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+        <li><a href="index.html#downloads">Downloads</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

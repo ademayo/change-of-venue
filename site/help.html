@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Help — Change of Venue</title>
+  <meta name="description" content="How to join a show, host a show, build Change of Venue from source, and troubleshoot common setup issues.">
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="assets/img/app-icon.png" type="image/png">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/img/app-icon.png" alt="" width="32" height="32">
+        <span>Change of Venue</span>
+      </a>
+      <nav aria-label="Primary">
+        <ul class="nav-list">
+          <li><a href="index.html#shows">Shows</a></li>
+          <li><a href="index.html#downloads">Downloads</a></li>
+          <li><a href="index.html#venues">Venues</a></li>
+          <li><a href="help.html" aria-current="page">Help</a></li>
+          <li><a href="privacy.html">Privacy</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="page-head">
+      <div class="wrap">
+        <p class="kicker">Help</p>
+        <h1>Running a show</h1>
+        <p class="lead">Short answers for joining, hosting, and building the desktop app. The landing page listings are illustrative samples until the show publishing workflow is live.</p>
+      </div>
+    </section>
+
+    <section id="getting-started" class="band">
+      <div class="wrap prose">
+        <h2>Getting started</h2>
+        <p>Change of Venue is a desktop app for Linux x86_64 and Windows x86_64. You need the app on each machine that performs or listens. No account is required for the current peer-to-peer show flow.</p>
+        <p>When published builds are available they appear in the <a href="index.html#downloads">Downloads</a> section with their version, platform, size, release date, notes, and SHA-256 checksum. Until then, build from source (see <a href="#building">Building from source</a>).</p>
+      </div>
+    </section>
+
+    <section id="joining" class="band">
+      <div class="wrap prose">
+        <h2>Joining a show</h2>
+        <ol>
+          <li>Open the app and choose <strong>Viewer</strong>.</li>
+          <li>Paste the show code from the host, or use <strong>Find shows on local network</strong> when the host is on the same LAN.</li>
+          <li>Choose <strong>Join</strong> and wait for the venue to load. Use your keyboard and mouse to walk, look around, and talk with people nearby.</li>
+        </ol>
+        <p>Show listings on the <a href="index.html#shows">home page</a> are illustrative samples, not real ticketed events. Real show listings will replace these samples before launch. This site does not sell tickets or process payments.</p>
+      </div>
+    </section>
+
+    <section id="hosting" class="band">
+      <div class="wrap prose">
+        <h2>Hosting a show</h2>
+        <ol>
+          <li>Open the app and choose <strong>Performer</strong>.</li>
+          <li>Build a lineup and stage the performers in one of the venues.</li>
+          <li>Press <strong>Broadcast</strong>. The app shows a show code and copies it to your clipboard.</li>
+          <li>Share the show code with viewers, or ask them to find your show on the local network. The DAW plugin can also stream a track mix into a show.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="downloads" class="band">
+      <div class="wrap prose">
+        <h2>About downloads and checksums</h2>
+        <p>Each published build entry lists its platform, architecture, byte size, release date, channel, notes, and SHA-256 checksum. Local artifacts referenced by the build content are checked for byte size and SHA-256 during the site build, so a mismatched artifact fails validation before deployment.</p>
+      </div>
+    </section>
+
+    <section id="building" class="band">
+      <div class="wrap prose">
+        <h2>Building from source</h2>
+        <p>The repository requires Godot 4.8 (C# / .NET build), the .NET 10 SDK, and Rust stable.</p>
+        <pre><code>dotnet build ChangeOfVenue.csproj
+cargo build --release --manifest-path net/Cargo.toml
+godot-mono --path .</code></pre>
+        <p>Build the net library before launching the app. On Linux the C# layer loads <code>net/target/release/libcov_net.so</code>; on Windows it loads <code>cov_net.dll</code>. Override the path with <code>COV_NET_LIB</code> if needed.</p>
+        <p>Headless host and join examples:</p>
+        <pre><code>godot-mono --headless --path . -- --host
+godot-mono --headless --path . -- --join &lt;ticket&gt;</code></pre>
+      </div>
+    </section>
+
+    <section id="troubleshooting" class="band">
+      <div class="wrap prose">
+        <h2>Troubleshooting</h2>
+        <dl class="faq">
+          <dt>I cannot see a host on the local network</dt>
+          <dd>Local discovery is LAN-only. For internet joins, use the full show code copied from the host. Share the code through a channel you trust.</dd>
+          <dt>I hear no stage audio or voices</dt>
+          <dd>Check the app&rsquo;s audio output device and microphone permissions, confirm you joined the show, and raise the separate music and voice volumes in settings.</dd>
+          <dt>The app fails to start after a source build</dt>
+          <dd>Confirm <code>net/target/release/libcov_net.so</code> (Linux) or <code>cov_net.dll</code> (Windows) exists, or point <code>COV_NET_LIB</code> at it.</dd>
+          <dt>Where is my configuration stored?</dt>
+          <dd>Settings and character configuration are stored locally in the app&rsquo;s user data directory. See <a href="privacy.html">Privacy</a> for what the site and the game handle.</dd>
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Change of Venue — a desktop game for live music in shared rooms.</p>
+      <ul class="footer-links">
+        <li><a href="index.html">Home</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
