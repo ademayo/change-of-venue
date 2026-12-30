@@ -14,7 +14,7 @@ use std::{
     collections::{hash_map::Entry, HashMap, HashSet, VecDeque},
     net::{IpAddr, SocketAddr},
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex as StdMutex, MutexGuard, OnceLock,
     },
 };
@@ -139,7 +139,7 @@ struct Inner {
     // track previously-connected peer ids for reconnect counting
     connected_peers: StdMutex<HashSet<EndpointId>>,
     // per-session structured counters
-    stats: Stats,
+    stats: Arc<Stats>,
 }
 
 impl Inner {
@@ -188,7 +188,7 @@ impl Inner {
         s
     }
 
-    fn ring_push(src: &Source, samples: &[f32], stats: &Stats) {
+    fn ring_push(src: &Source, samples: &[f32], stats: &Arc<Stats>) {
         let mut ring = lock(&src.ring);
         ring.extend(samples.iter().copied());
         let overflow = ring.len().saturating_sub(RING_MAX);
@@ -337,7 +337,7 @@ impl Session {
             voice_radius: StdMutex::new(HEAR_RADIUS),
             direct_attempted: StdMutex::new(HashMap::new()),
             connected_peers: StdMutex::new(HashSet::new()),
-            stats: Stats::default(),
+            stats: Arc::new(Stats::default()),
             events: Arc::new(StdMutex::new(EventQueue::default())),
             show: StdMutex::new(None),
             name: StdMutex::new(name.to_string()),
