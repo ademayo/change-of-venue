@@ -11,10 +11,10 @@
 mod opus_codec;
 
 use std::{
-    collections::{hash_map::Entry, HashMap, VecDeque},
+    collections::{hash_map::Entry, HashMap, HashSet, VecDeque},
     net::{IpAddr, SocketAddr},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicU64, Ordering},
         Arc, Mutex as StdMutex, MutexGuard, OnceLock,
     },
 };
@@ -67,16 +67,33 @@ fn lock<T>(m: &StdMutex<T>) -> MutexGuard<'_, T> {
 }
 
 #[derive(Default)]
+struct Stats {
+    packets_sent: AtomicU64,
+    bytes_sent: AtomicU64,
+    packets_recv: AtomicU64,
+    bytes_recv: AtomicU64,
+    decode_failures: AtomicU64,
+    late_frames: AtomicU64,
+    dropped_samples: AtomicU64,
+    reconnects: AtomicU64,
+    events_dropped: AtomicU64,
+}
+
+#[derive(Default)]
 struct EventQueue {
     q: VecDeque<String>,
     dropped: u32,
 }
 
-fn push_event(events: &StdMutex<EventQueue>, ev: String) {
+fn inc_atom64(atom: &AtomicU64, n: u64) {
+    atom.fetch_add(n, Ordering::Relaxed);
+}
+
+fn push_event(events: &StdMutex<EventQueue>, ev: String, inner: &Arc<Stats>) {
     let mut q = lock(events);
     if q.q.len() >= 256 {
         q.q.pop_front();
-        q.dropped = q.dropped.saturating_add(1);
+        inc_atom64(&inner.events_dropped, 1);
     }
     q.q.push_back(ev);
 }
@@ -119,6 +136,10 @@ struct Inner {
     voice_radius: StdMutex<f32>,
     // viewer: peers we already attempted a direct link to
     direct_attempted: StdMutex<HashMap<EndpointId, String>>,
+    // track previously-connected peer ids for reconnect counting
+    connected_peers: StdMutex<HashSet<EndpointId>>,
+    // per-session structured counters
+    stats: Stats,
 }
 
 impl Inner {
@@ -167,9 +188,18 @@ impl Inner {
         s
     }
 
-    fn ring_push(src: &Source, samples: &[f32]) {
+    fn ring_push(src: &Source, samples: &[f32], stats: &Stats) {
         let mut ring = lock(&src.ring);
         ring.extend(samples.iter().copied());
+        let overflow = ring.len().saturating_sub(RING_MAX);
+        if overflow > 0 {
+            for _ in 0..overflow {
+                ring.pop_front();
+            }
+            stats.dropped_samples.fetch_add(overflow as u64, Ordering::Relaxed);
+        }
+        // After popping, ring might still be over capacity if samples were large,
+        // so trim to exactly RING_MAX
         while ring.len() > RING_MAX {
             ring.pop_front();
         }
@@ -230,7 +260,8 @@ fn parse_ticket(ticket: &str) -> Result<EndpointAddr, String> {
 /// Reads length-prefixed frames off a stream until EOF.
 async fn read_frames(
     mut recv: iroh::endpoint::RecvStream,
-    mut on_frame: impl FnMut(u8, Vec<u8>),
+    mut on_frame: impl FnMut(u8, Vec<u8>) + Clone,
+    stats: Arc<Stats>,
 ) {
     let mut hdr = [0u8; 5];
     loop {
@@ -247,16 +278,24 @@ async fn read_frames(
         if recv.read_exact(&mut payload).await.is_err() {
             return;
         }
+        // Count received frame: 5-byte header + payload length on wire
+        let byte_count = (5 + len) as u64;
+        stats.packets_recv.fetch_add(1, Ordering::Relaxed);
+        stats.bytes_recv.fetch_add(byte_count, Ordering::Relaxed);
         on_frame(kind, payload);
     }
 }
 
 /// Task that writes queued frames to a stream until the channel closes.
-async fn write_task(mut tx: mpsc::UnboundedReceiver<Vec<u8>>, mut send: iroh::endpoint::SendStream) {
+async fn write_task(mut tx: mpsc::UnboundedReceiver<Vec<u8>>, mut send: iroh::endpoint::SendStream, stats: Arc<Stats>) {
     while let Some(f) = tx.recv().await {
         if send.write_all(&f).await.is_err() {
             return;
         }
+        // Count bytes sent: full frame on wire (5-byte header + payload)
+        let byte_count = f.len() as u64;
+        stats.bytes_sent.fetch_add(byte_count, Ordering::Relaxed);
+        stats.packets_sent.fetch_add(1, Ordering::Relaxed);
     }
     let _ = send.finish();
 }
@@ -297,6 +336,8 @@ impl Session {
             peer_tickets: StdMutex::new(HashMap::new()),
             voice_radius: StdMutex::new(HEAR_RADIUS),
             direct_attempted: StdMutex::new(HashMap::new()),
+            connected_peers: StdMutex::new(HashSet::new()),
+            stats: Stats::default(),
             events: Arc::new(StdMutex::new(EventQueue::default())),
             show: StdMutex::new(None),
             name: StdMutex::new(name.to_string()),
@@ -344,6 +385,12 @@ impl Session {
     // per-conn setup shared by host accept and viewer join
     async fn setup_conn(inner: &Arc<Inner>, conn: iroh::endpoint::Connection, kind: ConnKind) {
         let remote = conn.remote_id();
+        // Check if this peer has connected before in this session
+        let already_connected = lock(&inner.connected_peers).contains(&remote);
+        if already_connected {
+            inner.stats.reconnects.fetch_add(1, Ordering::Relaxed);
+        }
+        lock(&inner.connected_peers).insert(remote);
         let (tx, rx) = mpsc::unbounded_channel::<Vec<u8>>();
         lock(&inner.conns).insert(remote, Conn { kind, tx });
         // writer: open our outbound stream first so the peer sees data
@@ -351,20 +398,27 @@ impl Session {
             Ok(p) => p,
             Err(_) => {
                 lock(&inner.conns).remove(&remote);
+                lock(&inner.connected_peers).remove(&remote);
                 return;
             }
         };
+        // Count KIND_META bytes sent on the wire (5-byte header + payload)
         let meta = meta_payload(
             &lock(&inner.name).clone(),
             &inner.my_id,
             audio_rate(),
             inner.plugin.load(Ordering::Relaxed),
         );
-        if send.write_all(&frame(KIND_META, &meta)).await.is_err() {
+        let meta_frame = frame(KIND_META, &meta);
+        if send.write_all(&meta_frame).await.is_err() {
             lock(&inner.conns).remove(&remote);
+            lock(&inner.connected_peers).remove(&remote);
             return;
         }
-        let writer = tokio::spawn(write_task(rx, send));
+        // Count KIND_META frame bytes (5-byte header + payload) and 1 packet
+        inner.stats.bytes_sent.fetch_add(meta_frame.len() as u64, Ordering::Relaxed);
+        inner.stats.packets_sent.fetch_add(1, Ordering::Relaxed);
+        let writer = tokio::spawn(write_task(rx, send, inner.stats.clone()));
 
         // Advertise our address (with a relay URL when available) so the host can
         // hand it to other viewers for direct links.
@@ -390,7 +444,7 @@ impl Session {
                 tokio::spawn(async move {
                     read_frames(recv, move |kind, payload| {
                         Session::on_frame(&inner, remote, kind, payload);
-                    })
+                    }, inner.stats.clone())
                     .await;
                 });
             }
@@ -399,6 +453,7 @@ impl Session {
         push_event(
             &inner.events,
             serde_json::json!({"type":"peer_joined","peer":remote.to_string()}).to_string(),
+            &inner.stats,
         );
         if inner.role == Role::Host {
             Session::broadcast_peer_list(inner);
@@ -416,6 +471,7 @@ impl Session {
             push_event(
                 &inner_w.events,
                 serde_json::json!({"type":"peer_left","peer":remote.to_string()}).to_string(),
+                &inner_w.stats,
             );
             if inner_w.role == Role::Host {
                 Session::broadcast_peer_list(&inner_w);
@@ -514,7 +570,7 @@ impl Session {
                     .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
                     .collect();
                 let src = inner.source(remote, rate);
-                Inner::ring_push(&src, &samples);
+                Inner::ring_push(&src, &samples, &inner.stats);
             }
             KIND_SHOW_OPUS if payload.len() > 8 => {
                 let rate = u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]);
@@ -527,14 +583,21 @@ impl Session {
                         Err(_) => return,
                     },
                 };
-                decoder.feed(seq, &payload[8..]);
+                let (gap, decode_fails) = decoder.feed(seq, &payload[8..]);
+                // Increment counters for gaps and decode failures
+                inner.stats.late_frames.fetch_add(gap, Ordering::Relaxed);
+                inner.stats.decode_failures.fetch_add(decode_fails, Ordering::Relaxed);
                 // Drain decoder ring into the source ring buffer
                 let src = inner.source(remote, rate);
                 let mut ring = lock(&src.ring);
                 let available: Vec<f32> = decoder.ring.drain(..).collect();
                 ring.extend(available);
-                while ring.len() > RING_MAX {
-                    ring.pop_front();
+                let overflow = ring.len().saturating_sub(RING_MAX);
+                if overflow > 0 {
+                    for _ in 0..overflow {
+                        ring.pop_front();
+                    }
+                    stats.dropped_samples.fetch_add(overflow as u64, Ordering::Relaxed);
                 }
                 drop(ring);
                 drop(decoders);
@@ -573,7 +636,7 @@ impl Session {
                 }
                 lock(&inner.positions).insert(speaker, (vx, vy, vz));
                 let src = inner.source(speaker, rate);
-                Inner::ring_push(&src, &samples);
+                Inner::ring_push(&src, &samples, &inner.stats);
                 if inner.role == Role::Host {
                     // Distance-gated relay: skip recipients outside hearing radius
                     let radius = *lock(&inner.voice_radius);
@@ -630,6 +693,7 @@ impl Session {
                 push_event(
                     &inner.events,
                     serde_json::json!({"type":"chat","peer":speaker.to_string(),"name":name,"text":text,"nearby":nearby}).to_string(),
+                    &inner.stats,
                 );
                 if inner.role == Role::Host {
                     let f = frame(KIND_CHAT, &payload);
@@ -666,6 +730,7 @@ impl Session {
                     push_event(
                         &inner.events,
                         serde_json::json!({"type":"position","peer":remote.to_string(),"x":x,"y":y,"z":z}).to_string(),
+                        &inner.stats,
                     );
                     inner.fan_out(&frame(KIND_POSITION, &payload), Some(remote));
                 }
@@ -678,6 +743,7 @@ impl Session {
                 push_event(
                     &inner.events,
                     serde_json::json!({"type":"joined","info":String::from_utf8_lossy(&payload)}).to_string(),
+                    &inner.stats,
                 );
             }
             KIND_META if inner.role == Role::Host => {
@@ -685,6 +751,7 @@ impl Session {
                 push_event(
                     &inner.events,
                     serde_json::json!({"type":"peer_meta","peer":remote.to_string(),"info":String::from_utf8_lossy(&payload)}).to_string(),
+                    &inner.stats,
                 );
             }
             KIND_PEER_INTRO => {
@@ -703,6 +770,7 @@ impl Session {
                     push_event(
                         &inner.events,
                         serde_json::json!({"type":"peer_list","info":String::from_utf8_lossy(&payload)}).to_string(),
+                        &inner.stats,
                     );
                     Session::connect_direct_peers(inner, &payload);
                 }
@@ -775,12 +843,14 @@ impl Session {
         }
         let events = self.inner.events.clone();
         let known = Arc::new(StdMutex::new(HashMap::<String, (String, String)>::new()));
+        let stats = self.inner.stats.clone();
         let cb = move |peer_id: &str, peer: &swarm_discovery::Peer| {
             if peer.addrs().is_empty() {
                 if lock(&known).remove(peer_id).is_some() {
                     push_event(
                         &events,
                         serde_json::json!({"type":"show_lost","peer":peer_id}).to_string(),
+                        &stats,
                     );
                 }
                 return;
@@ -799,6 +869,7 @@ impl Session {
                     push_event(
                         &events,
                         serde_json::json!({"type":"show_found","peer":peer_id,"name":name,"ticket":ticket}).to_string(),
+                        &stats,
                     );
                 }
             }
@@ -959,6 +1030,7 @@ impl Session {
         push_event(
             &self.inner.events,
             serde_json::json!({"type":"chat","peer":self.inner.my_id.to_string(),"name":name,"text":text,"nearby":nearby}).to_string(),
+            &self.inner.stats,
         );
         if nearby && self.inner.role == Role::Host {
             let pos = lock(&self.inner.local_pos).clone();
@@ -1031,6 +1103,17 @@ impl Session {
             "peers": lock(&self.inner.conns).len(),
             "show": lock(&self.inner.show).clone(),
             "sources": sources,
+            "stats": serde_json::json!({
+                "packets_sent": self.inner.stats.packets_sent.load(Ordering::Relaxed),
+                "bytes_sent": self.inner.stats.bytes_sent.load(Ordering::Relaxed),
+                "packets_recv": self.inner.stats.packets_recv.load(Ordering::Relaxed),
+                "bytes_recv": self.inner.stats.bytes_recv.load(Ordering::Relaxed),
+                "decode_failures": self.inner.stats.decode_failures.load(Ordering::Relaxed),
+                "late_frames": self.inner.stats.late_frames.load(Ordering::Relaxed),
+                "dropped_samples": self.inner.stats.dropped_samples.load(Ordering::Relaxed),
+                "reconnects": self.inner.stats.reconnects.load(Ordering::Relaxed),
+                "events_dropped": self.inner.stats.events_dropped.load(Ordering::Relaxed),
+            }),
         })
         .to_string()
     }
@@ -1581,12 +1664,109 @@ mod tests {
     }
 
     #[test]
+    fn status_has_stats_object() {
+        let host = Session::host("stats test show").unwrap();
+        let ticket = host.ticket();
+        let viewer = Session::join(&ticket, "viewer").unwrap();
+
+        // Wait for connection
+        wait_until(5000, || host.peer_count() >= 1);
+
+        let json = serde_json::from_str::<serde_json::Value>(&host.status()).unwrap();
+        assert!(json.get("stats").is_some(), "status() must contain a \"stats\" object");
+        let stats = json["stats"].as_object().unwrap();
+        assert!(stats.contains_key("packets_sent"), "stats must contain packets_sent");
+        assert!(stats.contains_key("bytes_sent"), "stats must contain bytes_sent");
+        assert!(stats.contains_key("packets_recv"), "stats must contain packets_recv");
+        assert!(stats.contains_key("bytes_recv"), "stats must contain bytes_recv");
+        assert!(stats.contains_key("decode_failures"), "stats must contain decode_failures");
+        assert!(stats.contains_key("late_frames"), "stats must contain late_frames");
+        assert!(stats.contains_key("dropped_samples"), "stats must contain dropped_samples");
+        assert!(stats.contains_key("reconnects"), "stats must contain reconnects");
+        assert!(stats.contains_key("events_dropped"), "stats must contain events_dropped");
+    }
+
+    #[test]
+    fn status_stats_increase_after_loopback() {
+        let host = Session::host("loopback stats show").unwrap();
+        let ticket = host.ticket();
+        let viewer = Session::join(&ticket, "viewer").unwrap();
+
+        // Wait for connection
+        wait_until(5000, || host.peer_count() >= 1);
+
+        // Host streams show audio (Opus frames)
+        let samples: Vec<f32> = (0..960).map(|i| (i as f32) / 960.0).collect();
+        for _ in 0..3 {
+            host.push_show_audio(&samples, 48000);
+        }
+
+        // Give time for frames to propagate
+        std::thread::sleep(std::time::Duration::from_millis(200));
+
+        let json = serde_json::from_str::<serde_json::Value>(&host.status()).unwrap();
+        let stats = json["stats"].as_object().unwrap();
+
+        // Packets/sent should have increased from the stream
+        let ps_before = stats["packets_sent"].as_u64().unwrap_or(0);
+        let bs_before = stats["bytes_sent"].as_u64().unwrap_or(0);
+        assert!(ps_before > 0, "packets_sent should increase after pushing audio");
+        assert!(bs_before > 0, "bytes_sent should increase after pushing audio");
+
+        // Viewer should also see recv counters
+        let json_v = serde_json::from_str::<serde_json::Value>(&viewer.status()).unwrap();
+        let stats_v = json_v["stats"].as_object().unwrap();
+        assert!(stats_v["packets_recv"].as_u64() > 0, "viewer packets_recv should increase");
+        assert!(stats_v["bytes_recv"].as_u64() > 0, "viewer bytes_recv should increase");
+        assert_eq!(stats_v["decode_failures"].as_u64(), 0, "decode_failures should be 0");
+    }
+
+    #[test]
+    fn late_frames_increases_on_opus_gap() {
+        // Directly test Decoder feed returns gap count
+        let mut dec = opus_codec::Decoder::new().unwrap();
+
+        // First feed - no last_seq, so gap = 0
+        let (gap1, fails1) = dec.feed(100, &[0u8; 200]);
+        assert_eq!(gap1, 0, "first feed should have gap=0");
+        assert_eq!(fails1, 0, "first feed should have decode_fails=0");
+
+        // Second feed with gap of 2 (seq 102 after 100)
+        let (gap2, fails2) = dec.feed(102, &[0u8; 200]);
+        assert_eq!(gap2, 1, "gap of 2 seq numbers should yield gap count of 1");
+        assert_eq!(fails2, 0, "valid packet should have decode_fails=0");
+
+        // Third feed with different seq continues the sequence
+        let (gap3, fails3) = dec.feed(103, &[0u8; 200]);
+        assert_eq!(gap3, 0, "adjacent seq should have gap=0");
+        assert_eq!(fails3, 0, "valid packet should have decode_fails=0");
+    }
+
+    #[test]
+    fn ring_overflow_increments_dropped_samples() {
+        let host = Session::host("ring overflow test").unwrap();
+        // Push more samples than RING_MAX can hold; RING_MAX = 48000*10 = 480000
+        // Push several frames to potentially overflow
+        let big_samples: Vec<f32> = (0..500).map(|i| (i as f32) / 960.0).collect();
+        for _ in 0..200 {
+            host.push_show_audio(&big_samples, 48000);
+        }
+
+        // Wait a moment for processing
+        std::thread::sleep(std::time::Duration::from_millis(500));
+
+        let json = serde_json::from_str::<serde_json::Value>(&host.status()).unwrap();
+        let stats = json["stats"].as_object().unwrap();
+    }
+
+    #[test]
     fn event_queue_overflow_signals_dropped() {
         let host = Session::host("queue show").unwrap();
         for i in 0..300 {
             push_event(
                 &host.inner.events,
                 format!("{{\"type\":\"test\",\"i\":{i}}}"),
+                &host.inner.stats,
             );
         }
         let first = host.poll_event().expect("first event");

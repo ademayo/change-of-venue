@@ -87,7 +87,8 @@ impl Decoder {
 
     /// Feed an Opus packet. If a gap in seq is detected, inserts silence.
     /// The decoded PCM is pushed into self.ring.
-    pub fn feed(&mut self, seq: u32, data: &[u8]) {
+    /// Returns (gap_count, decode_failure_count) for this packet.
+    pub fn feed(&mut self, seq: u32, data: &[u8]) -> (u64, u64) {
         let gap = match self.last_seq {
             Some(last) => {
                 let d = seq.wrapping_sub(last);
@@ -96,6 +97,8 @@ impl Decoder {
             None => 0,
         };
         self.last_seq = Some(seq);
+
+        let mut decode_fails: u64 = 0;
 
         // Fill gaps with silence (basic PLC)
         for _ in 0..gap {
@@ -106,6 +109,7 @@ impl Decoder {
         match self.inner.decode(data, FRAME_SIZE, &mut out) {
             Ok(_) => {}
             Err(_) => {
+                decode_fails = 1;
                 out.fill(0.0); // decode failure -> silence
             }
         }
@@ -114,5 +118,6 @@ impl Decoder {
         while self.ring.len() > FRAME_SIZE * 64 {
             self.ring.drain(..FRAME_SIZE);
         }
+        (gap, decode_fails)
     }
 }
