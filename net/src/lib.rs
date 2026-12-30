@@ -93,6 +93,7 @@ fn push_event(events: &StdMutex<EventQueue>, ev: String, inner: &Arc<Stats>) {
     let mut q = lock(events);
     if q.q.len() >= 256 {
         q.q.pop_front();
+        q.dropped = q.dropped.saturating_add(1);
         inc_atom64(&inner.events_dropped, 1);
     }
     q.q.push_back(ev);
@@ -198,11 +199,6 @@ impl Inner {
             }
             stats.dropped_samples.fetch_add(overflow as u64, Ordering::Relaxed);
         }
-        // After popping, ring might still be over capacity if samples were large,
-        // so trim to exactly RING_MAX
-        while ring.len() > RING_MAX {
-            ring.pop_front();
-        }
     }
 
     fn remove_source(&self, peer: EndpointId) {
@@ -260,7 +256,7 @@ fn parse_ticket(ticket: &str) -> Result<EndpointAddr, String> {
 /// Reads length-prefixed frames off a stream until EOF.
 async fn read_frames(
     mut recv: iroh::endpoint::RecvStream,
-    mut on_frame: impl FnMut(u8, Vec<u8>) + Clone,
+    mut on_frame: impl FnMut(u8, Vec<u8>),
     stats: Arc<Stats>,
 ) {
     let mut hdr = [0u8; 5];
@@ -387,10 +383,6 @@ impl Session {
         let remote = conn.remote_id();
         // Check if this peer has connected before in this session
         let already_connected = lock(&inner.connected_peers).contains(&remote);
-        if already_connected {
-            inner.stats.reconnects.fetch_add(1, Ordering::Relaxed);
-        }
-        lock(&inner.connected_peers).insert(remote);
         let (tx, rx) = mpsc::unbounded_channel::<Vec<u8>>();
         lock(&inner.conns).insert(remote, Conn { kind, tx });
         // writer: open our outbound stream first so the peer sees data
@@ -398,7 +390,6 @@ impl Session {
             Ok(p) => p,
             Err(_) => {
                 lock(&inner.conns).remove(&remote);
-                lock(&inner.connected_peers).remove(&remote);
                 return;
             }
         };
@@ -412,9 +403,12 @@ impl Session {
         let meta_frame = frame(KIND_META, &meta);
         if send.write_all(&meta_frame).await.is_err() {
             lock(&inner.conns).remove(&remote);
-            lock(&inner.connected_peers).remove(&remote);
             return;
         }
+        if already_connected {
+            inner.stats.reconnects.fetch_add(1, Ordering::Relaxed);
+        }
+        lock(&inner.connected_peers).insert(remote);
         // Count KIND_META frame bytes (5-byte header + payload) and 1 packet
         inner.stats.bytes_sent.fetch_add(meta_frame.len() as u64, Ordering::Relaxed);
         inner.stats.packets_sent.fetch_add(1, Ordering::Relaxed);
@@ -442,9 +436,10 @@ impl Session {
                 let Ok((_, recv)) = conn_rd.accept_bi().await else { break };
                 let inner = inner_rd.clone();
                 tokio::spawn(async move {
+                    let stats = inner.stats.clone();
                     read_frames(recv, move |kind, payload| {
                         Session::on_frame(&inner, remote, kind, payload);
-                    }, inner.stats.clone())
+                    }, stats)
                     .await;
                 });
             }
@@ -580,7 +575,10 @@ impl Session {
                     Entry::Occupied(e) => e.into_mut(),
                     Entry::Vacant(e) => match opus_codec::Decoder::new() {
                         Ok(d) => e.insert(d),
-                        Err(_) => return,
+                        Err(_) => {
+                            inner.stats.decode_failures.fetch_add(1, Ordering::Relaxed);
+                            return;
+                        }
                     },
                 };
                 let (gap, decode_fails) = decoder.feed(seq, &payload[8..]);
@@ -597,7 +595,7 @@ impl Session {
                     for _ in 0..overflow {
                         ring.pop_front();
                     }
-                    stats.dropped_samples.fetch_add(overflow as u64, Ordering::Relaxed);
+                    inner.stats.dropped_samples.fetch_add(overflow as u64, Ordering::Relaxed);
                 }
                 drop(ring);
                 drop(decoders);
@@ -1675,15 +1673,16 @@ mod tests {
         let json = serde_json::from_str::<serde_json::Value>(&host.status()).unwrap();
         assert!(json.get("stats").is_some(), "status() must contain a \"stats\" object");
         let stats = json["stats"].as_object().unwrap();
-        assert!(stats.contains_key("packets_sent"), "stats must contain packets_sent");
-        assert!(stats.contains_key("bytes_sent"), "stats must contain bytes_sent");
-        assert!(stats.contains_key("packets_recv"), "stats must contain packets_recv");
-        assert!(stats.contains_key("bytes_recv"), "stats must contain bytes_recv");
-        assert!(stats.contains_key("decode_failures"), "stats must contain decode_failures");
-        assert!(stats.contains_key("late_frames"), "stats must contain late_frames");
-        assert!(stats.contains_key("dropped_samples"), "stats must contain dropped_samples");
-        assert!(stats.contains_key("reconnects"), "stats must contain reconnects");
-        assert!(stats.contains_key("events_dropped"), "stats must contain events_dropped");
+        for key in [
+            "packets_sent", "bytes_sent", "packets_recv", "bytes_recv",
+            "decode_failures", "late_frames", "dropped_samples",
+            "reconnects", "events_dropped",
+        ] {
+            assert!(stats.get(key).and_then(|v| v.as_u64()).is_some(), "stats must contain numeric {key}");
+        }
+        assert_eq!(stats.len(), 9, "stats must contain exactly the 9 counters");
+        let viewer_json = serde_json::from_str::<serde_json::Value>(&viewer.status()).unwrap();
+        assert!(viewer_json.get("stats").is_some(), "viewer status must contain stats");
     }
 
     #[test]
@@ -1716,9 +1715,9 @@ mod tests {
         // Viewer should also see recv counters
         let json_v = serde_json::from_str::<serde_json::Value>(&viewer.status()).unwrap();
         let stats_v = json_v["stats"].as_object().unwrap();
-        assert!(stats_v["packets_recv"].as_u64() > 0, "viewer packets_recv should increase");
-        assert!(stats_v["bytes_recv"].as_u64() > 0, "viewer bytes_recv should increase");
-        assert_eq!(stats_v["decode_failures"].as_u64(), 0, "decode_failures should be 0");
+        assert!(stats_v["packets_recv"].as_u64().unwrap_or(0) > 0, "viewer packets_recv should increase");
+        assert!(stats_v["bytes_recv"].as_u64().unwrap_or(0) > 0, "viewer bytes_recv should increase");
+        assert_eq!(stats_v["decode_failures"].as_u64(), Some(0), "decode_failures should be 0");
     }
 
     #[test]
@@ -1740,23 +1739,25 @@ mod tests {
         let (gap3, fails3) = dec.feed(103, &[0u8; 200]);
         assert_eq!(gap3, 0, "adjacent seq should have gap=0");
         assert_eq!(fails3, 0, "valid packet should have decode_fails=0");
+
+        // 1-byte packet with frame-count code 3 is invalid and must be counted.
+        let (_, fails4) = dec.feed(104, &[0x03]);
+        assert_eq!(fails4, 1, "corrupt packet should count as one decode failure");
     }
 
     #[test]
     fn ring_overflow_increments_dropped_samples() {
         let host = Session::host("ring overflow test").unwrap();
-        // Push more samples than RING_MAX can hold; RING_MAX = 48000*10 = 480000
-        // Push several frames to potentially overflow
-        let big_samples: Vec<f32> = (0..500).map(|i| (i as f32) / 960.0).collect();
-        for _ in 0..200 {
-            host.push_show_audio(&big_samples, 48000);
-        }
-
-        // Wait a moment for processing
-        std::thread::sleep(std::time::Duration::from_millis(500));
-
-        let json = serde_json::from_str::<serde_json::Value>(&host.status()).unwrap();
-        let stats = json["stats"].as_object().unwrap();
+        let src = Source {
+            peer: host.inner.my_id,
+            rate: 48000,
+            ring: Arc::new(StdMutex::new(VecDeque::new())),
+        };
+        let samples = vec![0.0f32; RING_MAX + 10];
+        Inner::ring_push(&src, &samples, &host.inner.stats);
+        let dropped = host.inner.stats.dropped_samples.load(Ordering::Relaxed);
+        assert_eq!(dropped, 10, "overflow samples must be counted as dropped");
+        assert_eq!(lock(&src.ring).len(), RING_MAX);
     }
 
     #[test]

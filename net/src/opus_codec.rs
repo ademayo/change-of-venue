@@ -118,6 +118,6 @@ impl Decoder {
         while self.ring.len() > FRAME_SIZE * 64 {
             self.ring.drain(..FRAME_SIZE);
         }
-        (gap, decode_fails)
+        (gap as u64, decode_fails)
     }
 }
